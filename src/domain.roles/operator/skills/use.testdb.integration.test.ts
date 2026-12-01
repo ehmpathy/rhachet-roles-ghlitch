@@ -1,8 +1,12 @@
 import { genTempDir, given, then, useBeforeAll, when } from 'test-fns';
 
+import {
+  asEnvHermetic,
+  genStubBinPath,
+} from '@src/domain.roles/.test/runRoleSkill';
+
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
-import { asEnvHermetic, genStubBinPath } from '../../.test/runRoleSkill';
 
 /**
  * .what = render clamps for every critipath of the `use.testdb` contract

@@ -1,6 +1,12 @@
 import { ConstraintError, MalfunctionError } from 'helpful-errors';
 import { genTempDir, given, then, useBeforeAll, when } from 'test-fns';
 
+import {
+  asEnvHermetic,
+  PATH_WITHOUT_RHX,
+  runRoleSkill,
+} from '@src/domain.roles/.test/runRoleSkill';
+
 import { execSync, spawnSync } from 'node:child_process';
 import {
   accessSync,
@@ -17,11 +23,6 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { basename, join } from 'node:path';
-import {
-  asEnvHermetic,
-  PATH_WITHOUT_RHX,
-  runRoleSkill,
-} from '../../.test/runRoleSkill';
 import {
   genBrokenToolBin,
   genGuardianStubBinPath,
@@ -2820,20 +2821,21 @@ describe('security.habitat.redteam (contract renders)', () => {
         body: 'the run abcdefghijABCDEFGHIJabcdefghijABCDEFGHI stands alone',
         expectHit: null,
       },
+      // fake key fixtures: each literal is split in two so the pre-commit secret scan does not read a fixture as a leak
       {
         description: 'an aws access key id is a marker',
-        body: 'the key AKIAABCDEFGHIJKLMNOP was in the env',
-        expectHit: 'AKIAABCDEFGHIJKLMNOP',
+        body: `the key ${'AKIA' + 'ABCDEFGHIJKLMNOP'} was in the env`,
+        expectHit: 'AKIA' + 'ABCDEFGHIJKLMNOP',
       },
       {
         description: 'a github token is a marker',
-        body: 'the token ghp_abcdefghijklmnopqrstuvwxyz0123456789 was in a log',
-        expectHit: 'ghp_abcdefghijklmnopqrstuvwxyz0123456789',
+        body: `the token ${'ghp_' + 'abcdefghijklmnopqrstuvwxyz0123456789'} was in a log`,
+        expectHit: 'ghp_' + 'abcdefghijklmnopqrstuvwxyz0123456789',
       },
       {
         description: 'an sk- api key is a marker',
-        body: 'the key sk-abcdefghij0123456789KLMN was hardcoded',
-        expectHit: 'sk-abcdefghij0123456789KLMN',
+        body: `the key ${'sk-' + 'abcdefghij0123456789KLMN'} was hardcoded`,
+        expectHit: 'sk-' + 'abcdefghij0123456789KLMN',
       },
       {
         description: 'a home path is a marker',

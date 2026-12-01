@@ -1,6 +1,10 @@
 import { genTempDir, given, then, useBeforeAll, when } from 'test-fns';
 
-import { genStubBinPath, PATH_WITHOUT_RHX } from '../../.test/runRoleSkill';
+import {
+  genStubBinPath,
+  PATH_WITHOUT_RHX,
+} from '@src/domain.roles/.test/runRoleSkill';
+
 import {
   DEPLOYER_FIXTURE,
   runDeployerSkill,

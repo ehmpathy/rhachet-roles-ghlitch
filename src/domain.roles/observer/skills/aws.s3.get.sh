@@ -240,9 +240,11 @@ echo "   ├─ cached: $CACHE_RELPATH"
 #         `else` here and rendered `(binary file)`, which is simply untrue — and it sat one
 #         line above `└─ fetched 0 bytes`, so the render contradicted itself in two
 #         consecutive blocks (rule.forbid.ambiguous-labels).
+# .note = text vs binary is read via `grep -I` (a binary file never matches), not `file`. `file`
+#         is absent on slim hosts, and its absence read as "binary" for every object.
 if [[ ! -s "$CACHE_FILE" ]]; then
   echo "   └─ (empty file)"
-elif file "$CACHE_FILE" | grep -q "text"; then
+elif grep -qI . "$CACHE_FILE"; then
   echo "   └─ preview"
   echo "      ├─"
   echo "      │"

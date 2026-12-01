@@ -1,9 +1,10 @@
 import { genTempDir, given, then, useBeforeAll, when } from 'test-fns';
 
+import { asEnvHermetic } from '@src/domain.roles/.test/runRoleSkill';
+
 import { spawnSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { asEnvHermetic } from '../../.test/runRoleSkill';
 
 // fixture dir (relative to repo root) symlinked into each temp repo, so the
 // skills find .agent/keyrack.yml#org and a package.json name — no adhoc mkdir.

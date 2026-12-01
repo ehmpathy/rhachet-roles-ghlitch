@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 
-import { runRoleSkill } from '../../../.test/runRoleSkill';
+import { runRoleSkill } from '@src/domain.roles/.test/runRoleSkill';
 
 /**
  * .what = the observer-specific half of the skill harness

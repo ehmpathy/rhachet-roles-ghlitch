@@ -29,8 +29,27 @@ const config: Config = {
     // here's an example of how to ignore esm module transformation, when needed
     // 'node_modules/(?!(@octokit|universal-user-agent|before-after-hook)/)',
   ],
-  testMatch: ['<rootDir>/src/**/*.acceptance.test.ts', '!**/.agent/.cache/**', '!**/.yalc/**'],
+  testMatch: [
+    '**/*.acceptance.test.ts',
+    '**/*._.acpt.test.ts', // the `._.` kind seam; both suffix forms match
+    '!**/.agent/.actors/**', // rhachet host-local state; holds a scratch clone of this repo, whose suites are not ours
+    '!**/.agent/.cache/**',
+    '!**/.yalc/**',
+  ],
+  // skip all of `.agent/`: rhachet roles, host-local clones, and the rmsafe trash live there. a test
+  // there would run as ours, and a snapshot there would read as obsolete (the haste map scans it).
+  // skip `dist/` too: the build copies skill tests there, and a twin run races its src copy for fixtures
+  testPathIgnorePatterns: ['/node_modules/', '/.agent/', '/dist/'],
+  modulePathIgnorePatterns: ['<rootDir>/.agent/', '<rootDir>/dist/'],
   setupFilesAfterEnv: ['./jest.acceptance.env.ts'],
+
+  // reclaim every temp dir genTempDir made this run (test-fns autoprune). jest needs BOTH keys;
+  // one without the other stamps and never reclaims. the globalSetup COMPOSES the livedb wake
+  // (resume the shared aurora-serverless cluster before the first query) with autoprune's setup,
+  // and forwards globalConfig to it — a bare 'test-fns/autoprune.setup.jest' would leave the db
+  // un-woken.
+  globalSetup: './jest.acceptance.prepare.ts',
+  globalTeardown: 'test-fns/autoprune.teardown.jest',
 
   // use 50% of threads to leave headroom for other processes
   maxWorkers: '50%', // https://stackoverflow.com/questions/71287710/why-does-jest-run-faster-with-maxworkers-50

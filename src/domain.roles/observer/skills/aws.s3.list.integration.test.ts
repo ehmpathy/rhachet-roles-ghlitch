@@ -1,7 +1,8 @@
 import { genTempDir, given, then, useThen, when } from 'test-fns';
 
+import { asEnvWithoutCredentials } from '@src/domain.roles/.test/runRoleSkill';
+
 import { execSync } from 'node:child_process';
-import { asEnvWithoutCredentials } from '../../.test/runRoleSkill';
 
 /**
  * helper to mask dynamic parts of output for stable snapshots

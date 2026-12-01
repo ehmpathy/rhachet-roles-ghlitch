@@ -4,7 +4,7 @@ import { execSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
-import { genStubBinPath, runRoleSkill } from '../../../.test/runRoleSkill';
+import { genStubBinPath, runRoleSkill } from '@src/domain.roles/.test/runRoleSkill';
 
 /**
  * .what = the operator-specific half of the skill harness
