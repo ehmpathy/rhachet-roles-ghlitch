@@ -31,3 +31,8 @@ briefs:
   not:
     - briefs/domain.terms/term=*._.choice.reason.md
     - briefs/domain.terms/term=*._.choice.example=*.md
+
+# skills: say all, minus rare-use ones (ref'd: path only, read on demand)
+skills:
+  ref:
+    - skills/git.stage.del.sh
