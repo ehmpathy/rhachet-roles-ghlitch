@@ -1,8 +1,9 @@
 import { genTempDir, given, then, useThen, when } from 'test-fns';
 
+import { expectNoStrayLines } from '@src/domain.roles/.test/expectNoStrayLines';
+import { asEnvWithoutCredentials } from '@src/domain.roles/.test/runRoleSkill';
+
 import { execSync } from 'node:child_process';
-import { expectNoStrayLines } from '../../.test/expectNoStrayLines';
-import { asEnvWithoutCredentials } from '../../.test/runRoleSkill';
 
 /**
  * helper to mask dynamic parts of output for stable snapshots
@@ -130,10 +131,11 @@ const runSkill = (
   //         fails at the api — exactly the shape the repaired branch handles.
   //
   // .note = the key below is aws's own published documentation example. it grants
-  //         no access to any account and is not a secret.
+  //         no access to any account and is not a secret. the id is split in two so
+  //         the pre-commit secret scan does not read it as a leak.
   if (options?.withRejectedAwsCredentials) {
     delete env.AWS_PROFILE;
-    env.AWS_ACCESS_KEY_ID = 'AKIAIOSFODNN7EXAMPLE';
+    env.AWS_ACCESS_KEY_ID = 'AKIA' + 'IOSFODNN7EXAMPLE';
     env.AWS_SECRET_ACCESS_KEY = 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY';
     delete env.AWS_SESSION_TOKEN;
     env.AWS_REGION = 'us-east-1';

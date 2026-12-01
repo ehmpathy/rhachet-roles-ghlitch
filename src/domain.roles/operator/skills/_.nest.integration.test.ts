@@ -1,8 +1,9 @@
 import { given, then, useBeforeAll, when } from 'test-fns';
 
+import { asEnvHermetic } from '@src/domain.roles/.test/runRoleSkill';
+
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
-import { asEnvHermetic } from '../../.test/runRoleSkill';
 
 /**
  * .what = contract clamps for the `_.nest.sh` bucket operations, in isolation

@@ -1,9 +1,13 @@
 import { genTempDir, given, then, useBeforeAll, useThen, when } from 'test-fns';
 
+import {
+  asEnvHermetic,
+  genStubBinPath,
+} from '@src/domain.roles/.test/runRoleSkill';
+
 import { execSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { asEnvHermetic, genStubBinPath } from '../../.test/runRoleSkill';
 
 /**
  * .what = integration test for use.rds.capacity failfast on absent config

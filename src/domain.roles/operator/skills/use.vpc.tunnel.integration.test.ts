@@ -1,14 +1,18 @@
 import { genTempDir, given, then, useBeforeAll, useThen, when } from 'test-fns';
 
-import { execSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
 // the stub bin is generic — it stands in for `rhx`, `aws`, `npx` and friends — so every
 // role's suite reuses the one copy rather than grow a second that could drift. it used to
 // live under the deployer suite, where the first caller was; this comment is what made the
 // cross-role reach look intentional rather than like the lift it was owed
 // (rule.prefer.most-common-denominator).
-import { asEnvHermetic, genStubBinPath } from '../../.test/runRoleSkill';
+import {
+  asEnvHermetic,
+  genStubBinPath,
+} from '@src/domain.roles/.test/runRoleSkill';
+
+import { execSync } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 
 /**
  * .what = integration test for use.vpc.tunnel env-awareness

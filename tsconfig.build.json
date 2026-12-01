@@ -13,7 +13,6 @@
     "**/*.test.js",
     "**/.test/**/*",
     "**/.scratch/**/*",
-    "**/__test*__/**/*", // todo: deprecate this pattern in favor of .test
-    "**/skills/**/*.ts" // skills are run via tsx, not compiled
+    "**/__test*__/**/*" // legacy dunder test dirs; new test assets live under .test
   ]
 }

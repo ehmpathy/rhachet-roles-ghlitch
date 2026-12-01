@@ -1,9 +1,13 @@
 import { genTempDir, given, then, useBeforeAll, when } from 'test-fns';
 
+import { expectNoStrayLines } from '@src/domain.roles/.test/expectNoStrayLines';
+import {
+  genStubBinPath,
+  PATH_WITHOUT_RHX,
+} from '@src/domain.roles/.test/runRoleSkill';
+
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { expectNoStrayLines } from '../../.test/expectNoStrayLines';
-import { genStubBinPath, PATH_WITHOUT_RHX } from '../../.test/runRoleSkill';
 import { runObserverSkill } from './.test/runObserverSkill';
 
 /**

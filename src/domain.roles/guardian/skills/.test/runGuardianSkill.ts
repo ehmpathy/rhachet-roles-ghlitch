@@ -15,7 +15,7 @@ import {
   asEnvHermetic,
   PATH_WITHOUT_RHX,
   runRoleSkill,
-} from '../../../.test/runRoleSkill';
+} from '@src/domain.roles/.test/runRoleSkill';
 
 /**
  * .what = the guardian-specific half of the skill harness

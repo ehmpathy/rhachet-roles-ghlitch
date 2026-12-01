@@ -32,5 +32,14 @@ ignores:
   - test-fns
   - rhachet-brains-fireworksai
   - playwright
+  - rhachet*
+  - declastruct-aws
+  - declastruct-unix-network
+  - yaml
 ignore-patterns:
   - .claude
+ignorePatterns:
+  - .agent/.actors
+  - .claude
+  - .agent/repo=*
+  - "!.agent/repo=.this"

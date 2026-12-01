@@ -1,9 +1,10 @@
 import { genTempDir, given, then, useBeforeAll, when } from 'test-fns';
 
+import { asEnvHermetic } from '@src/domain.roles/.test/runRoleSkill';
+
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { asEnvHermetic } from '../../.test/runRoleSkill';
 import { maskRunnerBanner } from './.test/maskRunnerBanner';
 
 /**
