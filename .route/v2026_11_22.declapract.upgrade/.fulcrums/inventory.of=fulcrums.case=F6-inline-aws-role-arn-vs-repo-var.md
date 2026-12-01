@@ -14,7 +14,7 @@ B. same role main used, so no new trust surface; no human lever; the pr lands to
 
 ## .rework, why
 
-clean: once the var is set, swap two lines back to the var. the next practice upgrade may revert to the var, and that revert is safe once the var exists.
+clean: once the var is set, swap two lines back to the var. note: both files take an EQUALS check (`publish.yml.declapract.ts:7`; `test.yml` has no check file, so whole-file too). so `declapract plan` reads both as drift, and the next upgrade reverts them to the var. that revert is safe only once the var exists; until then it re-breaks the s3 cases.
 
 ## .confidence, why low
 
