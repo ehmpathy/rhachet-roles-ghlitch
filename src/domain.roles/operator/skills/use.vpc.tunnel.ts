@@ -44,6 +44,7 @@ import {
  *   - exit 2 = constraint (absent args, bad config)
  */
 import { RefByUnique } from 'domain-objects';
+import { genLogMethods } from 'sdk-logs';
 
 /**
  * .what = tunnel configuration shape
@@ -101,9 +102,10 @@ const getTunnelConfig = async (): Promise<TunnelConfig> => {
   };
 };
 
+// an sdk-logs logger, not bare console: declastruct-aws >=1.6 daos read `log._.level` via as-procedure
 export const getProviders = async (): Promise<DeclastructProvider[]> => [
-  await getDeclastructAwsProvider({}, { log: console }),
-  await getDeclastructUnixNetworkProvider({}, { log: console }),
+  await getDeclastructAwsProvider({}, { log: genLogMethods() }),
+  await getDeclastructUnixNetworkProvider({}, { log: genLogMethods() }),
 ];
 
 export const getResources = async (): Promise<

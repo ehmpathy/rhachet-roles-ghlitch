@@ -1,16 +1,17 @@
+**/.claude/scheduled_tasks*
 *.bak.*
 *.local.json
 *.log
 *.plan.json
 *.tsbuildinfo
 .agent/.cache/
+.agent/.notes/
 .artifact
 .cache
 .cache/
 .env
 .log/slowtest/
 .review/*
-!.review/snaps/
 .rhachet
 .serverless
 .slowtest/integration.report.json
@@ -24,4 +25,8 @@ dist
 node_modules
 !.test*/**/node_modules
 !.test*/**/node_modules/**
+!.review/snaps/
 !.agent/.actors/actor.via.repo=ambient/
+
+# route goal memory: verbatim asks, clock times included, which check.timestamps forbids in tracked files
+.route/*/.goals/

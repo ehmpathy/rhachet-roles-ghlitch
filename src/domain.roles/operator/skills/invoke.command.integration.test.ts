@@ -1,7 +1,8 @@
 import { given, then, useBeforeAll, when } from 'test-fns';
 
-import { expectNoStrayLines } from '../../.test/expectNoStrayLines';
-import { PATH_WITHOUT_RHX } from '../../.test/runRoleSkill';
+import { expectNoStrayLines } from '@src/domain.roles/.test/expectNoStrayLines';
+import { PATH_WITHOUT_RHX } from '@src/domain.roles/.test/runRoleSkill';
+
 import {
   CHILD_ECHO,
   CHILD_FAILS,

@@ -1,7 +1,10 @@
 import { genTempDir, given, then, useThen, when } from 'test-fns';
 
+import { asEnvWithoutCredentials } from '@src/domain.roles/.test/runRoleSkill';
+
 import { execSync } from 'node:child_process';
-import { asEnvWithoutCredentials } from '../../.test/runRoleSkill';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 /**
  * test bucket prepared with known objects:
@@ -43,7 +46,7 @@ const isExecSyncError = (
  */
 const runSkill = (
   args: string,
-  options?: { withoutAwsCredentials?: boolean },
+  options?: { withoutAwsCredentials?: boolean; pathPrefix?: string },
 ): { stdout: string; stderr: string; exitCode: number } => {
   const skillPath = `${__dirname}/aws.s3.get.sh`;
 
@@ -55,11 +58,16 @@ const runSkill = (
   //
   // the rc is closed on both paths — an rc-defined FUNCTION or ALIAS beats PATH outright,
   // and BASH_ENV is the vector that carries one into a NON-interactive bash.
-  const env = options?.withoutAwsCredentials
+  const envBase = options?.withoutAwsCredentials
     ? asEnvWithoutCredentials({
         home: genTempDir({ slug: 'aws-s3-get-nocreds' }),
       })
     : { ...process.env, BASH_ENV: undefined };
+
+  // a path prefix lets a case shadow one host tool (e.g. a `file` stub that is absent)
+  const env = options?.pathPrefix
+    ? { ...envBase, PATH: `${options.pathPrefix}:${envBase.PATH ?? ''}` }
+    : envBase;
 
   try {
     const stdout = execSync(`bash --noprofile --norc "${skillPath}" ${args}`, {
@@ -519,6 +527,51 @@ describe('aws.s3.get', () => {
 
       then('output matches snapshot', () => {
         expect(maskDynamicOutput(result.stdout)).toMatchSnapshot();
+      });
+    });
+  });
+
+  given('[case21] a host with no `file` binary', () => {
+    // .why = the text-vs-binary label once read `file` output. where `file` was absent (a slim
+    //        host), every object read as `(binary file)`. a stub `file` that exits 127 (command
+    //        not found) shadows the real one, so this case reds on any host if that dep returns
+    const stubDir = genTempDir({ slug: 'aws-s3-get-nofile' });
+    beforeAll(() => {
+      mkdirSync(stubDir, { recursive: true });
+      writeFileSync(join(stubDir, 'file'), '#!/bin/sh\nexit 127\n', {
+        mode: 0o755,
+      });
+    });
+
+    when('[t0] skill fetches the text object hello.md', () => {
+      const result = useThen('skill runs', () =>
+        runSkill(`--env test --uri s3://${TEST_BUCKET}/${TEST_FILE_KEY}`, {
+          pathPrefix: stubDir,
+        }),
+      );
+
+      then('it exits 0', () => {
+        expect(result.exitCode).toBe(0);
+      });
+
+      then('it still shows the text preview, not a binary label', () => {
+        expect(result.stdout).toContain('└─ preview');
+        expect(result.stdout).toContain('│  hi');
+        expect(result.stdout).not.toContain('(binary file)');
+      });
+    });
+
+    when('[t1] skill fetches the binary object (png)', () => {
+      const result = useThen('skill runs', () =>
+        runSkill(`--env test --uri s3://${TEST_BUCKET}/${TEST_PNG_KEY}`, {
+          pathPrefix: stubDir,
+        }),
+      );
+
+      then('it still labels the png as binary', () => {
+        expect(result.exitCode).toBe(0);
+        expect(result.stdout).toContain('(binary file)');
+        expect(result.stdout).not.toContain('preview');
       });
     });
   });

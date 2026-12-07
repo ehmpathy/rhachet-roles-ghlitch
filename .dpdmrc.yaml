@@ -10,18 +10,17 @@
 # known internal cycles in packages (not fixable by us):
 # - domain-objects: DomainObject.js <-> hydrateNestedDomainObjects.js
 # - helpful-errors: HelpfulError.js <-> withHelpfulError.js
-# - with-simple-cache: getCacheFromCacheChoiceOrFromForKeyArgs.js <-> withExtendableCacheAsync.js
 # - rhachet: enweaveOneStitcher.js <-> enweaveOne*.js
 # - declastruct-aws: sdks/index.js <-> getDeclastructAwsProvider.js
-# - bottleneck: Bottleneck.js <-> Group.js
 # - aws-sdk: auth provider cycles
 # - aws-crypto: crc32/crc32c index.js <-> aws_crc32(c).js
+#
+# each entry masks a live cycle; `rhx lint.cycles.unmasked` lists them all. an entry that masks
+# none is dead weight that would hide a future cycle — prune it
 exclude:
   - domain-objects
   - helpful-errors
-  - with-simple-cache
   - rhachet
   - declastruct-aws
-  - bottleneck
   - aws-sdk
   - aws-crypto

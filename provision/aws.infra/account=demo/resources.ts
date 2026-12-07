@@ -12,6 +12,7 @@ import {
 } from 'declastruct-aws';
 import { type DomainEntity, RefByUnique } from 'domain-objects';
 import { keyrack } from 'rhachet/keyrack';
+import { genLogMethods } from 'sdk-logs';
 
 // source aws credentials from keyrack
 keyrack.source({ env: 'test', owner: 'ehmpath', mode: 'lenient' });
@@ -20,12 +21,8 @@ export const getProviders = async (): Promise<DeclastructProvider[]> => [
   await getDeclastructAwsProvider(
     {},
     {
-      log: {
-        info: () => {},
-        debug: () => {},
-        warn: console.warn,
-        error: console.error,
-      },
+      // MUST be an sdk-logs logger — declastruct-aws >=1.6 daos read log._.level via as-procedure
+      log: genLogMethods(),
     },
   ),
 ];
