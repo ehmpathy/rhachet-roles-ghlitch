@@ -11,7 +11,6 @@
 # - domain-objects: DomainObject.js <-> hydrateNestedDomainObjects.js
 # - helpful-errors: HelpfulError.js <-> withHelpfulError.js
 # - rhachet: enweaveOneStitcher.js <-> enweaveOne*.js
-# - declastruct-aws: sdks/index.js <-> getDeclastructAwsProvider.js
 # - aws-sdk: auth provider cycles
 # - aws-crypto: crc32/crc32c index.js <-> aws_crc32(c).js
 #
@@ -21,6 +20,5 @@ exclude:
   - domain-objects
   - helpful-errors
   - rhachet
-  - declastruct-aws
   - aws-sdk
   - aws-crypto
