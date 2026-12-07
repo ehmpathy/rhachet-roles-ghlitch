@@ -1,0 +1,15 @@
+slug: 'drive-ssm-from-slash-route'
+source: 'peer:human'
+status:
+  choice: 'fulfilled'
+  reason: 'route complete, fix staged; commit and pr await the merge of pr 241'
+updatedAt: '2026-12-07'
+why:
+  ask: 'hi, please drive'
+  purpose: 'hetzner crews see present ssm params reported absent via --from, and escalate false credential asks'
+  benefit: 'aws.ssm.param.check --from reports the truth; no false escalations'
+what:
+  outcome: '--from checks each param by the exact name sdk-config reads, prints that name; clamp test red without the slash; pr fix(observer) ci green'
+how:
+  task: 'drive the route: vision, execution, verification; then commit, push, watch ci'
+  gate: 'route complete, clamp proven red-then-green, ci green on the pr'
