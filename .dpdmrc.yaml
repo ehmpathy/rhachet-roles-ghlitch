@@ -11,8 +11,6 @@
 # - domain-objects: DomainObject.js <-> hydrateNestedDomainObjects.js
 # - helpful-errors: HelpfulError.js <-> withHelpfulError.js
 # - rhachet: enweaveOneStitcher.js <-> enweaveOne*.js
-# - aws-sdk: auth provider cycles
-# - aws-crypto: crc32/crc32c index.js <-> aws_crc32(c).js
 #
 # each entry masks a live cycle; `rhx lint.cycles.unmasked` lists them all. an entry that masks
 # none is dead weight that would hide a future cycle — prune it
@@ -20,5 +18,3 @@ exclude:
   - domain-objects
   - helpful-errors
   - rhachet
-  - aws-sdk
-  - aws-crypto

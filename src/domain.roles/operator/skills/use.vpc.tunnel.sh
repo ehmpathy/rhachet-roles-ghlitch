@@ -23,6 +23,13 @@
 #   - if the config host is localhost (local testdb, no bastion),
 #     skips the ssm tunnel and points at localhost
 #   - otherwise opens the ssm tunnel via declastruct
+#   - a cold bastion is awaited until its ssm agent reads Online and its session reads
+#     connected, for up to 300s,
+#     so a caller with a shorter limit (an agent tool timeout, a ci step) may be
+#     cut off mid-wake
+#   - every open reads ssm:DescribeInstanceInformation and ssm:GetConnectionStatus,
+#     warm bastion or cold: grant both reads to the tunnel role before a release of
+#     this role reaches a consumer, or an open that passed before now fails
 #
 # guarantee:
 #   - exit 0 = tunnel active (or localhost target confirmed)
@@ -63,6 +70,8 @@ show_help() {
   echo "  - derives the tunnel target per-env from repo config"
   echo "  - localhost target (local testdb) skips the ssm tunnel"
   echo "  - otherwise opens the ssm tunnel via declastruct"
+  echo "  - a cold bastion is awaited until its ssm agent reads Online and its session reads connected, up to 300s"
+  echo "  - every open reads ssm:DescribeInstanceInformation and ssm:GetConnectionStatus; the tunnel role needs both, granted before a release of this role reaches a consumer"
   exit 0
 }
 
@@ -214,7 +223,10 @@ if [[ -z "${AWS_ACCESS_KEY_ID:-}" ]]; then
   # a `├─` item, so its frame sits at `   │  ` — the gutter continues past it, because
   # the tree is NOT closed here (the config items and the channel follow below).
   echo "   ├─ unlock the keyrack..."
-  run_sub_bucket "   │  " rhx keyrack unlock --owner ehmpath --env "$ENV" || exit $?
+  # a child that can fail halts the run, so the composer's tree closes with a verdict at
+  # column 0 (run_sub_bucket_or_belay), never half drawn
+  run_sub_bucket_or_belay "   │  " "🦺 use.vpc.tunnel --env $ENV" "blocked at the keyrack" \
+    rhx keyrack unlock --owner ehmpath --env "$ENV"
 
   # export static credentials only — do NOT export AWS_PROFILE
   # AWS SDK prefers AWS_PROFILE over static creds, which causes SSO failures
@@ -268,8 +280,13 @@ echo "   ├─ port: $VPC_TUNNEL_PORT"
 # framed: declastruct emits its own 🌊/🔮/🥥 tree, so it is a render, never a payload —
 # and a render is framed whoever wrote it. no caller reads this skill's stdout, so there
 # is no forward contract to preserve (rule.require.nest-subskill-output-in-buckets).
-echo "   └─ open the channel..."
-run_sub_bucket "      " npx declastruct apply --plan yolo --wish "$SCRIPT_DIR/use.vpc.tunnel.ts" || exit $?
+#
+# a failure of the wake (an absent ssm grant, or the 300s bound) halts the run, so the tree
+# closes with a verdict at column 0 (run_sub_bucket_or_belay); on success the tree closes here
+echo "   ├─ open the channel..."
+run_sub_bucket_or_belay "   │  " "🦺 use.vpc.tunnel --env $ENV" "blocked at the channel" \
+  npx declastruct apply --plan yolo --wish "$SCRIPT_DIR/use.vpc.tunnel.ts"
+echo "   └─ channel open"
 
 echo ""
 echo "🐈 smooth sailin!"
