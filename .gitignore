@@ -22,11 +22,11 @@
 .yalc
 coverage
 dist
+
+# route goal memory: verbatim asks, clock times included, which check.timestamps forbids in tracked files
+.route/*/.goals/
 node_modules
 !.test*/**/node_modules
 !.test*/**/node_modules/**
 !.review/snaps/
 !.agent/.actors/actor.via.repo=ambient/
-
-# route goal memory: verbatim asks, clock times included, which check.timestamps forbids in tracked files
-.route/*/.goals/
