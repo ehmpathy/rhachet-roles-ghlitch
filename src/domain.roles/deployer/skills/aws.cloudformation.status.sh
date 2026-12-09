@@ -200,6 +200,8 @@ get_stack_summaries() {
 }
 
 # .what = the stack id of the latest removed stack of a name, or empty
+# .why  = one name can be created and removed many times; the latest removal is the one a
+#         crew just watched fail, so it is read by `DeletionTime`, never by list order
 get_removed_stack_id() {
   # $1 = the summaries json, $2 = the stack name
   echo "$1" | jq -r --arg name "$2" '
@@ -208,6 +210,7 @@ get_removed_stack_id() {
 }
 
 # .what = whether cloudformation knows a stack of this name, live or removed
+# .why  = the prep probe renders only the stage names a repo actually deployed (F07)
 is_stack_known() {
   # $1 = the summaries json, $2 = the stack name
   [[ "$(echo "$1" | jq --arg name "$2" '[.StackSummaries[] | select(.StackName == $name)] | length')" != "0" ]]

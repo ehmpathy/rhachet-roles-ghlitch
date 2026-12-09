@@ -559,6 +559,11 @@ describe('provision.terraform (contract renders)', () => {
         envDirs: ['prep'],
         envFixture: 'tf.env.pinned',
       });
+      const legacy = setupRepo({
+        slug: 'tf-pin-legacy',
+        envDirs: ['prep'],
+        envFixture: 'tf.env.pinned',
+      });
 
       // the absent case drops the terraform stub; the system dirs must then hold none, or
       // the case would read a host terraform and fork by host (rule.require.hermetic-tests)
@@ -606,6 +611,20 @@ describe('provision.terraform (contract renders)', () => {
             cwd: absent,
           },
           { env: { PATH: absentPath } },
+        ),
+        legacy: runDeployerSkill(
+          {
+            skill: 'provision.terraform.sh',
+            args: 'plan --env prep',
+            cwd: legacy,
+          },
+          {
+            env: {
+              PATH: genStubBinPath({ cwd: legacy }),
+              STUB_TERRAFORM_VERSION: '0.12.31',
+              STUB_TERRAFORM_NO_JSON: '1',
+            },
+          },
         ),
       };
     });
@@ -683,6 +702,18 @@ describe('provision.terraform (contract renders)', () => {
         expect(scene.absent.stdout).toMatchSnapshot();
       });
     });
+
+    when('[t3] PATH terraform is 0.12.31, older than `version -json`', () => {
+      // the stalest host is the one this check exists for. it must be named by its version,
+      // never reported as absent because it predates a flag
+      then('the belay names 0.12.31 as found, never none', () => {
+        expect(scene.legacy.exitCode).toBe(2);
+        expect(scene.legacy.stdout).toContain(
+          '   ├─ found: 0.12.31 (terraform on PATH)',
+        );
+        expect(scene.legacy.stdout).not.toContain('no terraform on PATH');
+      });
+    });
   });
 
   given('[case9] a root whose pin has a ceiling (~> 1.7)', () => {
@@ -697,7 +728,11 @@ describe('provision.terraform (contract renders)', () => {
       });
       return {
         above: runDeployerSkill(
-          { skill: 'provision.terraform.sh', args: 'plan --env prep', cwd: above },
+          {
+            skill: 'provision.terraform.sh',
+            args: 'plan --env prep',
+            cwd: above,
+          },
           {
             env: {
               PATH: genStubBinPath({ cwd: above }),
@@ -709,11 +744,14 @@ describe('provision.terraform (contract renders)', () => {
     });
 
     when('[t0] PATH terraform is 2.1.0', () => {
-      then('it is a constraint error (exit 2) before the credential export', () => {
-        expect(scene.above.exitCode).toBe(2);
-        expect(scene.above.stdout).not.toContain('export credentials from');
-        expect(scene.above.stdout).not.toContain('terraform-argv:');
-      });
+      then(
+        'it is a constraint error (exit 2) before the credential export',
+        () => {
+          expect(scene.above.exitCode).toBe(2);
+          expect(scene.above.stdout).not.toContain('export credentials from');
+          expect(scene.above.stdout).not.toContain('terraform-argv:');
+        },
+      );
 
       then('the close names the refusal, not a direction', () => {
         expect(scene.above.stdout).toContain(

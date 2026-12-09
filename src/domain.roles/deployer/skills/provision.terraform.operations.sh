@@ -42,14 +42,16 @@ get_terraform_root_constraint_files() {
 }
 
 # .what = the version of the terraform on PATH, or empty when none is there
+# .why  = the plain `terraform version` first line (`Terraform v1.9.8`) is printed by every
+#         terraform; `-json` is not — it arrived in 0.13, so a stale host older than that
+#         would read as absent. stderr is left visible: a terraform that errors says why
 get_terraform_path_version() {
   command -v terraform >/dev/null || return 0
-  terraform version -json 2>/dev/null \
-    | sed -nE 's/.*"terraform_version"[[:space:]]*:[[:space:]]*"([^"]*)".*/\1/p' \
-    | head -n 1
+  terraform version | sed -nE 's/^Terraform v([0-9][^[:space:]]*).*/\1/p' | head -n 1
 }
 
 # .what = a version as three numeric segments; absent segments read 0, a prerelease is cut
+# .why  = terraform orders versions by major.minor.patch; a short pin (`1.7`) compares as 1.7.0
 get_terraform_version_triple() {
   local version="${1#v}"
   version="${version%%-*}"
@@ -59,6 +61,7 @@ get_terraform_version_triple() {
 }
 
 # .what = the order of two versions; echoes -1 (first is lower), 0 (equal), or 1 (higher)
+# .why  = every clause operator reads off one order, so each operator is one comparison
 get_terraform_version_order() {
   local a b
   read -ra a <<< "$(get_terraform_version_triple "$1")"
@@ -97,6 +100,7 @@ get_terraform_pessimistic_ceiling() {
 }
 
 # .what = whether one clause (`>= 1.7`, `~> 1.7.3`, `1.7.5`) admits a version
+# .why  = a pin is a comma-joined list of clauses; each is judged alone, then all must hold
 # .return = 0 admits · 1 refuses · 2 the clause is outside terraform's grammar
 is_terraform_version_admitted_by_clause() {
   local version="$1" clause="$2"
@@ -120,6 +124,8 @@ is_terraform_version_admitted_by_clause() {
 }
 
 # .what = whether a version satisfies every given constraint string
+# .why  = terraform itself requires every `required_version` of a root to hold; an unreadable
+#         clause wins over a refusal, so the belay names the grammar fault, not a false verdict
 # .return = 0 admits · 1 refuses · 2 a clause is outside terraform's grammar
 is_terraform_version_admitted() {
   local version="$1"

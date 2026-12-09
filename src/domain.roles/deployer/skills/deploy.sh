@@ -171,6 +171,17 @@ GIT_ROOT="$(git rev-parse --show-toplevel)"
 # the prep deploy command is read from the repo's own package.json, never assumed: the
 # current practice names it `deploy:prep`, the prior one `deploy:dev`. `deploy:prep` wins
 # when both are declared. neither → a constraint, decided before node or credentials.
+if [[ "$ENV" == "prep" && ! -f "$GIT_ROOT/package.json" ]]; then
+  # no command table at all: a raw jq "could not open file" would leave the tree open
+  echo "   └─ blocked: no prep deploy command"
+  echo ""
+  echo "🐈 belay that..."
+  echo ""
+  echo "⛵ deploy"
+  echo "   ├─ no package.json at the repo root ($GIT_ROOT)"
+  echo "   └─ fix: run from the service repo whose package.json declares \`deploy:prep\`"
+  exit 2
+fi
 if [[ "$ENV" == "prod" ]]; then
   DEPLOY_CMD="deploy:prod"
 else

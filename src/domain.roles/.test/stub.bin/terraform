@@ -16,11 +16,23 @@
 ######################################################################
 set -euo pipefail
 
-# `version -json` answers the version a case declares via STUB_TERRAFORM_VERSION, so the
+# `version` answers the version a case declares via STUB_TERRAFORM_VERSION, so the
 # root-pin check can be driven to admit or refuse on any host. it answers ONLY that, so a
 # case can prove the verb never ran terraform past `version` when it refused.
+#
+# STUB_TERRAFORM_NO_JSON=1 refuses `-json` as a terraform older than 0.13 does — the flag
+# did not exist before then — while the plain `version` still answers, as it always has.
 if [[ "${1:-}" == "version" && "${2:-}" == "-json" ]]; then
+  if [[ "${STUB_TERRAFORM_NO_JSON:-}" == "1" ]]; then
+    echo "flag provided but not defined: -json" >&2
+    exit 1
+  fi
   echo "{\"terraform_version\":\"${STUB_TERRAFORM_VERSION:-1.9.8}\",\"platform\":\"linux_amd64\"}"
+  exit 0
+fi
+if [[ "${1:-}" == "version" && -z "${2:-}" ]]; then
+  echo "Terraform v${STUB_TERRAFORM_VERSION:-1.9.8}"
+  echo "on linux_amd64"
   exit 0
 fi
 

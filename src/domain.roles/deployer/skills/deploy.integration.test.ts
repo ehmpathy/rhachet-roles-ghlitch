@@ -26,8 +26,14 @@ const setupRepo = (input: {
   // the `.nvmrc` fixture to place at the repo root, by its asset suffix; absent → none
   nvmrc?: string;
   // which prep deploy command the repo's package.json declares; the prior practice's
-  // `deploy:dev` by default, so the cases written before gap 5 keep their path
-  declares?: 'deploy-dev' | 'deploy-prep' | 'deploy-both' | 'deploy-none';
+  // `deploy:dev` by default, so the cases written before gap 5 keep their path.
+  // `absent` places no package.json at all
+  declares?:
+    | 'deploy-dev'
+    | 'deploy-prep'
+    | 'deploy-both'
+    | 'deploy-none'
+    | 'absent';
 }): string =>
   genTempDir({
     slug: input.slug,
@@ -35,10 +41,14 @@ const setupRepo = (input: {
     symlink: [
       { at: 'node_modules', to: 'node_modules' },
       { at: '.agent/keyrack.yml', to: `${DEPLOYER_FIXTURE}/keyrack.yml` },
-      {
-        at: 'package.json',
-        to: `${DEPLOYER_FIXTURE}/package.${input.declares ?? 'deploy-dev'}.json`,
-      },
+      ...(input.declares === 'absent'
+        ? []
+        : [
+            {
+              at: 'package.json',
+              to: `${DEPLOYER_FIXTURE}/package.${input.declares ?? 'deploy-dev'}.json`,
+            },
+          ]),
       ...(input.nvmrc
         ? [{ at: '.nvmrc', to: `${DEPLOYER_FIXTURE}/nvmrc.${input.nvmrc}` }]
         : []),
@@ -593,12 +603,37 @@ describe('deploy (contract renders)', () => {
           slug: 'deploy-cmd-none',
           declares: 'deploy-none',
         });
+        const absent = setupRepo({
+          slug: 'deploy-cmd-absent',
+          declares: 'absent',
+        });
         return {
           prep: runDeployWithStubs({ args: '--env prep', cwd: prep }),
           dev: runDeployWithStubs({ args: '--env prep', cwd: dev }),
           both: runDeployWithStubs({ args: '--env prep', cwd: both }),
           none: runDeployWithStubs({ args: '--env prep', cwd: none }),
+          absent: runDeployWithStubs({ args: '--env prep', cwd: absent }),
         };
+      });
+
+      when('[t4] the repo holds no package.json at its root', () => {
+        // a raw jq "could not open file" under set -e would leave the tree open and name no fix
+        then(
+          'it belays (exit 2) before credentials, the tree closed, the fix named',
+          () => {
+            expect(scene.absent.exitCode).toBe(2);
+            expect(scene.absent.stdout).not.toContain(
+              'export credentials from',
+            );
+            expect(scene.absent.stdout).toContain(
+              '   └─ blocked: no prep deploy command',
+            );
+            expect(scene.absent.stdout).toContain(
+              'no package.json at the repo root',
+            );
+            expectHeaderTreeClosed(scene.absent.stdout);
+          },
+        );
       });
 
       when('[t0] the repo declares deploy:prep', () => {
@@ -703,7 +738,10 @@ describe('deploy (contract renders)', () => {
     // fnm alone can expand it. with no fnm, the drift belays like any other.
     const scene = useBeforeAll(async () => {
       const withFnm = setupRepo({ slug: 'deploy-node-alias', nvmrc: 'lts' });
-      const sansFnm = setupRepo({ slug: 'deploy-node-alias-nofnm', nvmrc: 'lts' });
+      const sansFnm = setupRepo({
+        slug: 'deploy-node-alias-nofnm',
+        nvmrc: 'lts',
+      });
       return {
         withFnm: runDeployWithStubs({
           args: '--env prep',
@@ -730,16 +768,19 @@ describe('deploy (contract renders)', () => {
     });
 
     when('[t1] fnm is absent', () => {
-      then('it belays (exit 2) and names the alias, the host node, and the fix', () => {
-        expect(scene.sansFnm.exitCode).toBe(2);
-        expect(scene.sansFnm.stdout).toContain(
-          'the build must run on node lts/* (.nvmrc); the host has v22.11.0',
-        );
-        expect(scene.sansFnm.stdout).toContain(
-          'fix: install fnm, or put node lts/* on the PATH',
-        );
-        expect(scene.sansFnm.stdout).not.toContain('export credentials from');
-      });
+      then(
+        'it belays (exit 2) and names the alias, the host node, and the fix',
+        () => {
+          expect(scene.sansFnm.exitCode).toBe(2);
+          expect(scene.sansFnm.stdout).toContain(
+            'the build must run on node lts/* (.nvmrc); the host has v22.11.0',
+          );
+          expect(scene.sansFnm.stdout).toContain(
+            'fix: install fnm, or put node lts/* on the PATH',
+          );
+          expect(scene.sansFnm.stdout).not.toContain('export credentials from');
+        },
+      );
     });
   });
 });
