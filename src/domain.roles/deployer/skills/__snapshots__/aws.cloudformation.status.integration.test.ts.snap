@@ -63,8 +63,8 @@ exports[`aws.cloudformation.status (contract renders) given: [case3] a flag is p
 exports[`aws.cloudformation.status (contract renders) given: [case4] the credential read finds no profile when: [t0] the run reaches the credential read then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
 "🐈 chartin course...
 
-⛵ aws.cloudformation.status --stack svc-test-dev
-   ├─ stack: svc-test-dev
+⛵ aws.cloudformation.status --env prep
+   ├─ env: prep
    ├─ eyes on target...
    └─ halted: absent credentials
 
@@ -95,9 +95,13 @@ exports[`aws.cloudformation.status (contract renders) given: [case4] the credent
 exports[`aws.cloudformation.status (contract renders) given: [case5] the status runs to completion with no failed events when: [t0] the stack is healthy then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
 "🐈 chartin course...
 
+⛵ aws.cloudformation.status --env prep
+   ├─ env: prep
+   ├─ eyes on target...
+   └─ prep stacks known: svc-test-dev
+
 ⛵ aws.cloudformation.status --stack svc-test-dev
    ├─ stack: svc-test-dev
-   ├─ eyes on target...
    ├─ status: UPDATE_COMPLETE
    ├─ reason: (none)
    └─ failed events
@@ -105,8 +109,8 @@ exports[`aws.cloudformation.status (contract renders) given: [case5] the status 
 
 🐈 smooth sailin!
 
-⛵ aws.cloudformation.status --stack svc-test-dev
-   └─ status: UPDATE_COMPLETE
+⛵ aws.cloudformation.status --env prep
+   └─ svc-test-dev: UPDATE_COMPLETE
 "
 `;
 
@@ -119,14 +123,136 @@ exports[`aws.cloudformation.status (contract renders) given: [case6] the stack h
    ├─ status: UPDATE_ROLLBACK_FAILED
    ├─ reason: update failed on [ApiHandlerLambdaFunction]
    └─ failed events
-      ├─ 2026-08-12 05:00:02Z TheStackItself (UPDATE_ROLLBACK_FAILED)
+      ├─ 2026-08-12 [time] TheStackItself (UPDATE_ROLLBACK_FAILED)
       │  └─ resource did not stabilize
-      └─ 2026-08-12 05:00:01Z ApiHandlerLambdaFunction (UPDATE_FAILED)
+      └─ 2026-08-12 [time] ApiHandlerLambdaFunction (UPDATE_FAILED)
          └─ handler.zip absent from the deployment bucket
 
 🐈 smooth sailin!
 
 ⛵ aws.cloudformation.status --stack svc-test-prod
    └─ status: UPDATE_ROLLBACK_FAILED
+"
+`;
+
+exports[`aws.cloudformation.status (contract renders) given: [case7] a stack name with no live stack and removed stacks when: [t0] status runs then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+⛵ aws.cloudformation.status --stack svc-test-prep
+   ├─ stack: svc-test-prep
+   ├─ eyes on target...
+   ├─ removed: read by its stack id arn:aws:cloudformation:us-east-1:000000000000:stack/svc-test-prep/stub-id-1
+   ├─ status: DELETE_COMPLETE
+   ├─ reason: (none)
+   └─ failed events
+      └─ 2026-12-01 [time] SsrLambdaFunction (CREATE_FAILED)
+         └─ Resource handler returned message: Unzipped size must be smaller than 262144000 bytes
+
+🐈 smooth sailin!
+
+⛵ aws.cloudformation.status --stack svc-test-prep
+   └─ status: DELETE_COMPLETE
+"
+`;
+
+exports[`aws.cloudformation.status (contract renders) given: [case8] a stack name with no live and no removed stack when: [t0] status runs then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+⛵ aws.cloudformation.status --stack svc-test-ghost
+   ├─ stack: svc-test-ghost
+   ├─ eyes on target...
+   └─ halted: absent stack
+
+🐈 wet paws...
+
+⛵ aws.cloudformation.status --stack svc-test-ghost
+   ├─ no live stack and no removed stack named svc-test-ghost
+   └─ hint: check --env, or name the stack with --stack <name>
+"
+`;
+
+exports[`aws.cloudformation.status (contract renders) given: [case9] describe-stacks fails for another reason (expired token) when: [t0] status runs then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+⛵ aws.cloudformation.status --stack svc-test-prep
+   ├─ stack: svc-test-prep
+   ├─ eyes on target...
+   └─ halted: aws error
+
+🐈 wet paws...
+
+⛵ aws.cloudformation.status --stack svc-test-prep
+   ├─ describe-stacks failed for svc-test-prep (the aws error is above)
+   └─ hint: check your aws session, e.g. aws sso login
+"
+`;
+
+exports[`aws.cloudformation.status (contract renders) given: [case11] --env prep reads the prep stacks the repo deployed (F07) when: [t1] neither is known then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+⛵ aws.cloudformation.status --env prep
+   ├─ env: prep
+   ├─ eyes on target...
+   └─ halted: no prep stack known
+
+🐈 wet paws...
+
+⛵ aws.cloudformation.status --env prep
+   ├─ no live stack and no removed stack named
+   │  ├─ svc-test-prep
+   │  └─ svc-test-dev
+   └─ hint: check --env, or name the stack with --stack <name>
+"
+`;
+
+exports[`aws.cloudformation.status (contract renders) given: [case11] --env prep reads the prep stacks the repo deployed (F07) when: [t4] only the -prep stack is known then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+⛵ aws.cloudformation.status --env prep
+   ├─ env: prep
+   ├─ eyes on target...
+   └─ prep stacks known: svc-test-prep
+
+⛵ aws.cloudformation.status --stack svc-test-prep
+   ├─ stack: svc-test-prep
+   ├─ status: UPDATE_COMPLETE
+   ├─ reason: (none)
+   └─ failed events
+      └─ (none)
+
+🐈 smooth sailin!
+
+⛵ aws.cloudformation.status --env prep
+   └─ svc-test-prep: UPDATE_COMPLETE
+"
+`;
+
+exports[`aws.cloudformation.status (contract renders) given: [case11] --env prep reads the prep stacks the repo deployed (F07) when: [t6] both are known then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+⛵ aws.cloudformation.status --env prep
+   ├─ env: prep
+   ├─ eyes on target...
+   └─ prep stacks known: svc-test-prep, svc-test-dev
+
+⛵ aws.cloudformation.status --stack svc-test-prep
+   ├─ stack: svc-test-prep
+   ├─ status: UPDATE_COMPLETE
+   ├─ reason: (none)
+   └─ failed events
+      └─ (none)
+
+⛵ aws.cloudformation.status --stack svc-test-dev
+   ├─ stack: svc-test-dev
+   ├─ status: UPDATE_COMPLETE
+   ├─ reason: (none)
+   └─ failed events
+      └─ (none)
+
+🐈 smooth sailin!
+
+⛵ aws.cloudformation.status --env prep
+   ├─ svc-test-prep: UPDATE_COMPLETE
+   └─ svc-test-dev: UPDATE_COMPLETE
 "
 `;

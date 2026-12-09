@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { genTempDir, given, then, useBeforeAll, when } from 'test-fns';
 
 import { expectNoStrayLines } from '@src/domain.roles/.test/expectNoStrayLines';
@@ -61,9 +63,50 @@ const runStatus = (input: {
  *         (rule.require.nest-subskill-output-in-buckets).
  */
 const expectHeaderTreeClosed = (out: string): void => {
-  if (!out.includes('⛵ aws.cloudformation.status --stack')) return;
+  if (!out.includes('⛵ aws.cloudformation.status --')) return;
   expect(out).toMatch(/\n {3}└─ /);
 };
+
+/**
+ * .what = run status with the stub bin first on PATH, against a declared set of stacks
+ * .why  = the removed-stack read and the prep-stage probe both need an account that holds
+ *         some stacks and not others. STUB_CFN_STACKS declares exactly which, so each case
+ *         names its account rather than inherit one (rule.require.hermetic-tests).
+ */
+const runStatusWithStubs = (input: {
+  args: string;
+  cwd: string;
+  env: Record<string, string>;
+}) =>
+  runDeployerSkill(
+    {
+      skill: 'aws.cloudformation.status.sh',
+      args: input.args,
+      cwd: input.cwd,
+    },
+    { env: { PATH: genStubBinPath({ cwd: input.cwd }), ...input.env } },
+  );
+
+/**
+ * .what = a render with each event's clock masked as `[time]`
+ * .why  = check.timestamps forbids a clock in any tracked file, snapshots included. the
+ *         event order and the date stay visible; only the time of day is masked
+ */
+const asTimesMasked = (out: string): string =>
+  out.replace(
+    /([0-9]{4}-[0-9]{2}-[0-9]{2}) [0-9]{2}:[0-9]{2}:[0-9]{2}Z/g,
+    '$1 [time]',
+  );
+
+/**
+ * .what = the aws calls a run made, one argv per line, from the stub's log
+ */
+const getAwsCalls = (input: { cwd: string }): string[] =>
+  existsSync(join(input.cwd, '.stub.aws.calls'))
+    ? readFileSync(join(input.cwd, '.stub.aws.calls'), 'utf-8')
+        .split('\n')
+        .filter(Boolean)
+    : [];
 
 describe('aws.cloudformation.status (contract renders)', () => {
   given('[case1] help is requested', () => {
@@ -255,6 +298,9 @@ describe('aws.cloudformation.status (contract renders)', () => {
             PATH: genStubBinPath({ cwd: dir }),
             STUB_CFN_STATUS: 'UPDATE_COMPLETE',
             STUB_CFN_REASON: '',
+            // the prep stage this repo deployed is `dev` alone, as svc-app-usage-events's
+            // is; `--env prep` finds it rather than assume it (F07)
+            STUB_CFN_STACKS: 'svc-test-dev=UPDATE_COMPLETE',
           },
         },
       );
@@ -308,20 +354,21 @@ describe('aws.cloudformation.status (contract renders)', () => {
         expect(scene.stdout).not.toMatch(/^ {3}└─ \(none\)$/m);
       });
 
-      then('one artifact header per mascot phase', () => {
+      then('one probe tree, one tree per known stack, one verdict', () => {
         const headers = scene.stdout
           .split('\n')
           .filter((line) => line.startsWith('⛵ aws.cloudformation.status'));
         expect(headers).toEqual([
+          '⛵ aws.cloudformation.status --env prep',
           '⛵ aws.cloudformation.status --stack svc-test-dev',
-          '⛵ aws.cloudformation.status --stack svc-test-dev',
+          '⛵ aws.cloudformation.status --env prep',
         ]);
       });
 
       // the terminal mascot used to stand alone, so the run ended on a cat and no verdict.
       then('the terminal mascot carries an artifact block', () => {
         expect(scene.stdout).toContain(
-          '🐈 smooth sailin!\n\n⛵ aws.cloudformation.status --stack svc-test-dev\n   └─ status: UPDATE_COMPLETE',
+          '🐈 smooth sailin!\n\n⛵ aws.cloudformation.status --env prep\n   └─ svc-test-dev: UPDATE_COMPLETE',
         );
       });
     });
@@ -356,7 +403,7 @@ describe('aws.cloudformation.status (contract renders)', () => {
       });
 
       then('the FULL stdout matches snapshot (visual vibecheck)', () => {
-        expect(scene.stdout).toMatchSnapshot();
+        expect(asTimesMasked(scene.stdout)).toMatchSnapshot();
       });
 
       then('no line falls outside the tree vocabulary', () => {
@@ -386,6 +433,280 @@ describe('aws.cloudformation.status (contract renders)', () => {
       // the reason carried by the stack itself, distinct from the per-event reasons.
       then('the stack reason is a tree item', () => {
         expect(scene.stdout).toContain('   ├─ reason: update failed on');
+      });
+    });
+  });
+
+  given('[case7] a stack name with no live stack and removed stacks', () => {
+    // a failed first create rolls back and DELETES the stack (app-marketplace-web prep,
+    // SsrLambdaFunction, run 46429896817). describe by name then answers `does not exist`,
+    // and the reason the create failed was lost. the removed stack is still readable by
+    // its stack id, and that read is the whole point of the verb on a failed create.
+    const scene = useBeforeAll(async () => {
+      const one = setupRepo({ slug: 'cfn-status-removed' });
+      const many = setupRepo({ slug: 'cfn-status-removed-many' });
+      return {
+        one: {
+          result: runStatusWithStubs({
+            args: '--stack svc-test-prep',
+            cwd: one,
+            env: {
+              STUB_CFN_STACKS:
+                'svc-test-prep=DELETE_COMPLETE@2026-12-01',
+            },
+          }),
+          calls: () => getAwsCalls({ cwd: one }),
+        },
+        many: {
+          result: runStatusWithStubs({
+            args: '--stack svc-test-prep',
+            cwd: many,
+            env: {
+              STUB_CFN_STACKS:
+                'svc-test-prep=DELETE_COMPLETE@2026-12-01,svc-test-prep=DELETE_COMPLETE@2026-11-01',
+            },
+          }),
+        },
+      };
+    });
+
+    when('[t0] status runs', () => {
+      then('it exits 0', () => {
+        expect({
+          exitCode: scene.one.result.exitCode,
+          stderr: scene.one.result.stderr,
+        }).toEqual({ exitCode: 0, stderr: '' });
+      });
+
+      then('it reads the removed stack by its stack id', () => {
+        expect(scene.one.result.stdout).toContain(
+          '   ├─ removed: read by its stack id arn:aws:cloudformation:us-east-1:000000000000:stack/svc-test-prep/stub-id-1',
+        );
+        expect(scene.one.result.stdout).toContain(
+          '   ├─ status: DELETE_COMPLETE',
+        );
+      });
+
+      then('stdout names the failed resource and its reason', () => {
+        expect(scene.one.result.stdout).toMatch(
+          /^ {6}└─ .* SsrLambdaFunction \(CREATE_FAILED\)$/m,
+        );
+        expect(scene.one.result.stdout).toContain(
+          '         └─ Resource handler returned message: Unzipped size must be smaller than 262144000 bytes',
+        );
+      });
+
+      then('the events are read in full, never capped at 50 (F03)', () => {
+        const eventReads = scene.one
+          .calls()
+          .filter((call) =>
+            call.startsWith('cloudformation describe-stack-events'),
+          );
+        expect(eventReads).toHaveLength(1);
+        expect(eventReads[0]).toContain('--stack-name arn:');
+        expect(eventReads[0]).not.toContain('--max-items');
+      });
+
+      then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+        expect(asTimesMasked(scene.one.result.stdout)).toMatchSnapshot();
+      });
+
+      then('no line falls outside the tree vocabulary', () => {
+        expectNoStrayLines({ out: scene.one.result.stdout, artifact: '⛵' });
+      });
+    });
+
+    when('[t1] several removed stacks carry the name', () => {
+      then('it reads the latest, by deletion time', () => {
+        expect(scene.many.result.exitCode).toBe(0);
+        expect(scene.many.result.stdout).toContain(
+          'stack/svc-test-prep/stub-id-1',
+        );
+        expect(scene.many.result.stdout).not.toContain(
+          'stack/svc-test-prep/stub-id-2',
+        );
+      });
+    });
+  });
+
+  given('[case8] a stack name with no live and no removed stack', () => {
+    const scene = useBeforeAll(async () => {
+      const dir = setupRepo({ slug: 'cfn-status-never' });
+      return runStatusWithStubs({
+        args: '--stack svc-test-ghost',
+        cwd: dir,
+        env: { STUB_CFN_STACKS: 'svc-test-other=UPDATE_COMPLETE' },
+      });
+    });
+
+    when('[t0] status runs', () => {
+      then(
+        'it exits 1, names the absent stack, and hints --env or --stack',
+        () => {
+          expect(scene.exitCode).toBe(1);
+          expect(scene.stdout).toContain(
+            'no live stack and no removed stack named svc-test-ghost',
+          );
+          expect(scene.stdout).toContain(
+            'hint: check --env, or name the stack with --stack <name>',
+          );
+          expectHeaderTreeClosed(scene.stdout);
+        },
+      );
+
+      then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+        expect(scene.stdout).toMatchSnapshot();
+      });
+    });
+  });
+
+  given('[case9] describe-stacks fails for another reason (expired token)', () => {
+    const scene = useBeforeAll(async () => {
+      const dir = setupRepo({ slug: 'cfn-status-denied' });
+      return {
+        result: runStatusWithStubs({
+          args: '--stack svc-test-prep',
+          cwd: dir,
+          env: { STUB_CFN_DENIED: '1' },
+        }),
+        calls: () => getAwsCalls({ cwd: dir }),
+      };
+    });
+
+    when('[t0] status runs', () => {
+      then('it exits 1 and surfaces the aws error as is', () => {
+        expect(scene.result.exitCode).toBe(1);
+        expect(scene.result.stderr).toContain('ExpiredToken');
+      });
+
+      then('it never reads the failure as a removed stack', () => {
+        expect(scene.result.stdout).not.toContain('removed:');
+        expect(
+          scene.calls().filter((call) => call.includes('list-stacks')),
+        ).toEqual([]);
+        expectHeaderTreeClosed(scene.result.stdout);
+      });
+
+      then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+        expect(scene.result.stdout).toMatchSnapshot();
+      });
+    });
+  });
+
+  given('[case10] a live stack, named', () => {
+    const scene = useBeforeAll(async () => {
+      const dir = setupRepo({ slug: 'cfn-status-live' });
+      return {
+        result: runStatusWithStubs({
+          args: '--stack svc-test-prep',
+          cwd: dir,
+          env: { STUB_CFN_STACKS: 'svc-test-prep=UPDATE_COMPLETE' },
+        }),
+        calls: () => getAwsCalls({ cwd: dir }),
+      };
+    });
+
+    when('[t0] status runs', () => {
+      then('no list-stacks call is made, and no removed line renders', () => {
+        expect(scene.result.exitCode).toBe(0);
+        expect(scene.result.stdout).not.toContain('removed:');
+        expect(
+          scene.calls().filter((call) => call.includes('list-stacks')),
+        ).toEqual([]);
+      });
+
+      then('its events are the latest 50, as before', () => {
+        const eventReads = scene
+          .calls()
+          .filter((call) =>
+            call.startsWith('cloudformation describe-stack-events'),
+          );
+        expect(eventReads).toEqual([
+          'cloudformation describe-stack-events --stack-name svc-test-prep --max-items 50 --output json',
+        ]);
+      });
+    });
+  });
+
+  given('[case11] --env prep reads the prep stacks the repo deployed (F07)', () => {
+    // each repo declares its prep stage in shell: app-marketplace-web#439 deploys
+    // `-prep`, svc-app-usage-events `-dev`, svc-jobs both. the verb reads whichever
+    // cloudformation knows, rather than assume `-dev`.
+    const scene = useBeforeAll(async () => {
+      const prepOnly = setupRepo({ slug: 'cfn-status-prep-only' });
+      const both = setupRepo({ slug: 'cfn-status-prep-both' });
+      const neither = setupRepo({ slug: 'cfn-status-prep-neither' });
+      return {
+        prepOnly: runStatusWithStubs({
+          args: '--env prep',
+          cwd: prepOnly,
+          env: { STUB_CFN_STACKS: 'svc-test-prep=UPDATE_COMPLETE' },
+        }),
+        both: runStatusWithStubs({
+          args: '--env prep',
+          cwd: both,
+          env: {
+            STUB_CFN_STACKS:
+              'svc-test-dev=UPDATE_COMPLETE,svc-test-prep=UPDATE_COMPLETE',
+          },
+        }),
+        neither: runStatusWithStubs({
+          args: '--env prep',
+          cwd: neither,
+          env: { STUB_CFN_STACKS: 'svc-test-other=UPDATE_COMPLETE' },
+        }),
+      };
+    });
+
+    when('[t4] only the -prep stack is known', () => {
+      then('it reads svc-test-prep, and never svc-test-dev', () => {
+        expect(scene.prepOnly.exitCode).toBe(0);
+        expect(scene.prepOnly.stdout).toContain(
+          '⛵ aws.cloudformation.status --stack svc-test-prep',
+        );
+        expect(scene.prepOnly.stdout).not.toContain('svc-test-dev');
+      });
+
+      then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+        expect(scene.prepOnly.stdout).toMatchSnapshot();
+      });
+    });
+
+    when('[t6] both are known', () => {
+      then('one tree per stack, svc-test-prep first', () => {
+        expect(scene.both.exitCode).toBe(0);
+        const prepAt = scene.both.stdout.indexOf(
+          '⛵ aws.cloudformation.status --stack svc-test-prep',
+        );
+        const devAt = scene.both.stdout.indexOf(
+          '⛵ aws.cloudformation.status --stack svc-test-dev',
+        );
+        expect(prepAt).toBeGreaterThan(-1);
+        expect(devAt).toBeGreaterThan(prepAt);
+      });
+
+      then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+        expect(scene.both.stdout).toMatchSnapshot();
+      });
+
+      then('no line falls outside the tree vocabulary', () => {
+        expectNoStrayLines({ out: scene.both.stdout, artifact: '⛵' });
+      });
+    });
+
+    when('[t1] neither is known', () => {
+      then('it exits 1 and names both stacks, with a hint to --stack', () => {
+        expect(scene.neither.exitCode).toBe(1);
+        expect(scene.neither.stdout).toContain('svc-test-prep');
+        expect(scene.neither.stdout).toContain('svc-test-dev');
+        expect(scene.neither.stdout).toContain(
+          'hint: check --env, or name the stack with --stack <name>',
+        );
+        expectHeaderTreeClosed(scene.neither.stdout);
+      });
+
+      then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+        expect(scene.neither.stdout).toMatchSnapshot();
       });
     });
   });

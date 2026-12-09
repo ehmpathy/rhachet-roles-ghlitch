@@ -21,6 +21,10 @@
 #   - exit 0 = status retrieved
 #   - exit 1 = malfunction (aws error, stack not found)
 #   - exit 2 = constraint (absent args, bad env)
+#   - a removed stack (a failed create cloudformation rolled back and deleted) is read by
+#     its stack id, the latest by deletion time, with its full event history
+#   - --env prep reads each of ${service}-prep, ${service}-dev that cloudformation knows,
+#     live or removed, -prep first: each repo declares its prep stage in its own shell
 ######################################################################
 set -euo pipefail
 
@@ -124,13 +128,24 @@ if [[ -z "$SERVICE" || "$SERVICE" == "null" ]]; then
   exit 2
 fi
 
-# determine stack name and keyrack env
+# determine the stack name(s) and keyrack env
+#
+# `--stack` and `--env prod` each name ONE stack. `--env prep` names none up front: each
+# repo declares its prep stage in shell (app-marketplace-web → `prep`, svc-app-usage-events
+# → `dev`, svc-jobs → both), so the stacks cloudformation knows are read after the
+# credential export, and every one of `-prep`, `-dev` it knows is rendered (F07).
+PREP_PROBE="false"
+PREP_CANDIDATES=()
+STACK_NAME=""
 if [[ -n "$STACK" ]]; then
   STACK_NAME="$STACK"
   KEYRACK_ENV="prep"
 elif [[ -n "$ENV" ]]; then
   case "$ENV" in
-    prep) STACK_NAME="${SERVICE}-dev" ;;
+    prep)
+      PREP_PROBE="true"
+      PREP_CANDIDATES=("${SERVICE}-prep" "${SERVICE}-dev")
+      ;;
     prod) STACK_NAME="${SERVICE}-prod" ;;
     *)
       echo "🐈 belay that..."
@@ -150,14 +165,158 @@ else
   exit 2
 fi
 
+# the aws error text of a failed call lands here, so the skill can tell `does not exist`
+# from every other cause, then surface the other causes as is
+AWS_ERR_FILE="$(mktemp)"
+trap 'rm -f "$AWS_ERR_FILE"' EXIT
+
+# .what = close the open tree as halted, then a self-contained wet-paws block
+# .why  = every exit 1 below follows the same shape as the credential belays: the open
+#         tree gets its `└─ halted:` close, and the belay carries its own mascot
+halt_open_tree() {
+  # $1 = the close reason, $2 = the artifact header, rest = the belay's items (last = └─)
+  local reason="$1" header="$2"
+  shift 2
+  echo "   └─ halted: $reason"
+  echo ""
+  echo "🐈 wet paws..."
+  echo ""
+  echo "$header"
+  local count=$# i=0 item
+  for item in "$@"; do
+    i=$((i + 1))
+    if (( i == count )); then echo "   └─ $item"; else echo "   ├─ $item"; fi
+  done
+  exit 1
+}
+
+# .what = the summaries of every stack cloudformation knows, live and removed
+# .why  = a removed stack answers no describe by name; its stack id lives only here
+get_stack_summaries() {
+  if ! aws cloudformation list-stacks --output json 2>"$AWS_ERR_FILE"; then
+    cat "$AWS_ERR_FILE" >&2
+    return 1
+  fi
+}
+
+# .what = the stack id of the latest removed stack of a name, or empty
+get_removed_stack_id() {
+  # $1 = the summaries json, $2 = the stack name
+  echo "$1" | jq -r --arg name "$2" '
+    [.StackSummaries[] | select(.StackName == $name and .StackStatus == "DELETE_COMPLETE")]
+    | sort_by(.DeletionTime) | last | .StackId // empty'
+}
+
+# .what = whether cloudformation knows a stack of this name, live or removed
+is_stack_known() {
+  # $1 = the summaries json, $2 = the stack name
+  [[ "$(echo "$1" | jq --arg name "$2" '[.StackSummaries[] | select(.StackName == $name)] | length')" != "0" ]]
+}
+
+# .what = render one stack's status, reason, and failed events as items of the open tree
+# .why  = a live stack is read by name with its latest 50 events, as before. a name that
+#         answers `does not exist` may be a removed stack — a failed create cloudformation
+#         rolled back and deleted — which only its stack id still reaches, so its full
+#         event history is read by id. any other aws error surfaces as is.
+# .note = sets STACK_STATUS for the caller's verdict
+render_stack() {
+  local name="$1" summaries="${2:-}"
+  local stack_json events_args
+
+  if stack_json="$(aws cloudformation describe-stacks --stack-name "$name" --output json 2>"$AWS_ERR_FILE")"; then
+    events_args=(--stack-name "$name" --max-items 50)
+  else
+    # a cause other than an absent stack is never read as "removed"
+    if ! grep -q 'does not exist' "$AWS_ERR_FILE"; then
+      cat "$AWS_ERR_FILE" >&2
+      halt_open_tree "aws error" "⛵ aws.cloudformation.status --stack $name" \
+        "describe-stacks failed for $name (the aws error is above)" \
+        "hint: check your aws session, e.g. aws sso login"
+    fi
+
+    # read the summaries once, only when a removed stack is in question
+    if [[ -z "$summaries" ]]; then
+      summaries="$(get_stack_summaries)" || halt_open_tree "aws error" \
+        "⛵ aws.cloudformation.status --stack $name" \
+        "list-stacks failed (the aws error is above)" \
+        "hint: check your aws session, e.g. aws sso login"
+    fi
+
+    local stack_id
+    stack_id="$(get_removed_stack_id "$summaries" "$name")"
+    if [[ -z "$stack_id" ]]; then
+      halt_open_tree "absent stack" "⛵ aws.cloudformation.status --stack $name" \
+        "no live stack and no removed stack named $name" \
+        "hint: check --env, or name the stack with --stack <name>"
+    fi
+
+    echo "   ├─ removed: read by its stack id $stack_id"
+    stack_json="$(aws cloudformation describe-stacks --stack-name "$stack_id" --output json)"
+    # full history, no --max-items: the failed create sits behind the delete events,
+    # and the aws cli pages through every event on its own
+    events_args=(--stack-name "$stack_id")
+  fi
+
+  STACK_STATUS=$(echo "$stack_json" | jq -r '.Stacks[0].StackStatus')
+  local stack_reason
+  stack_reason=$(echo "$stack_json" | jq -r '.Stacks[0].StackStatusReason // empty')
+
+  # `   status` used to head this block with no branch glyph at all — a line that is
+  # neither blank, nor a mascot, nor a header, nor a tree item, so it read as a second
+  # tree with no root. the fields are simply items of the ONE tree opened above.
+  echo "   ├─ status: $STACK_STATUS"
+  if [[ -n "$stack_reason" ]]; then
+    echo "   ├─ reason: $stack_reason"
+  else
+    echo "   ├─ reason: (none)"
+  fi
+
+  # the `└─` close of the tree, so its children sit at 6 spaces — no gutter, because no
+  # item follows. `   failed events` was the second glyph-less stray line.
+  echo "   └─ failed events"
+  local events_json failed_count
+  events_json=$(aws cloudformation describe-stack-events "${events_args[@]}" --output json)
+  failed_count=$(echo "$events_json" | jq '[.StackEvents[] | select(.ResourceStatus | contains("FAILED"))] | length')
+
+  # the event list nests UNDER the `└─ failed events` item, so every depth here gains 3
+  # spaces. it used to render at the same 3-space depth as the tree's own items, which
+  # read as a flat list of peers rather than as the children of the item that opened it.
+  if [[ "$failed_count" == "0" ]]; then
+    echo "      └─ (none)"
+    return
+  fi
+  echo "$events_json" | jq -r --argjson total "$failed_count" '
+    [.StackEvents[] | select(.ResourceStatus | contains("FAILED"))]
+    | to_entries[]
+    | .key as $idx
+    | .value as $ev
+    | ($ev.Timestamp | split(".")[0] + "Z" | sub("T"; " ")) as $time
+    | ($ev.ResourceStatusReason // "(no reason)" | gsub("\n"; " ")) as $reason
+    | if $idx == ($total - 1) then
+        "      └─ " + $time + " " + $ev.LogicalResourceId + " (" + $ev.ResourceStatus + ")\n" +
+        "         └─ " + $reason
+      else
+        "      ├─ " + $time + " " + $ev.LogicalResourceId + " (" + $ev.ResourceStatus + ")\n" +
+        "      │  └─ " + $reason
+      end
+  '
+}
+
 echo "🐈 chartin course..."
 echo ""
-echo "⛵ aws.cloudformation.status --stack $STACK_NAME"
 # a `├─` continuation, never a `└─`: the credential step, the status block, and the event
 # list all still follow. this line used to close the tree on its first item, after which
 # every later block was printed under a tree that had already ended — and two of those
 # blocks (`   status`, `   failed events`) wore no branch glyph at all.
-echo "   ├─ stack: $STACK_NAME"
+if [[ "$PREP_PROBE" == "true" ]]; then
+  HEADER="⛵ aws.cloudformation.status --env prep"
+  echo "$HEADER"
+  echo "   ├─ env: prep"
+else
+  HEADER="⛵ aws.cloudformation.status --stack $STACK_NAME"
+  echo "$HEADER"
+  echo "   ├─ stack: $STACK_NAME"
+fi
 
 # a `├─` item for the credential read, the same label its kin
 # aws.cloudformation.rollback uses (rule.require.consistent-skill-contracts).
@@ -191,56 +350,64 @@ if ! eval "$(aws configure export-credentials --profile "$AWS_PROFILE" --format 
 fi
 unset AWS_PROFILE AWS_DEFAULT_PROFILE
 
-# get stack status
-STACK_JSON=$(aws cloudformation describe-stacks --stack-name "$STACK_NAME" --output json)
-STACK_STATUS=$(echo "$STACK_JSON" | jq -r '.Stacks[0].StackStatus')
-STACK_REASON=$(echo "$STACK_JSON" | jq -r '.Stacks[0].StackStatusReason // empty')
+# one named stack: its status renders as items of the tree opened above, as before
+if [[ "$PREP_PROBE" == "false" ]]; then
+  render_stack "$STACK_NAME"
 
-# `   status` used to head this block with no branch glyph at all — a line that is neither
-# blank, nor a mascot, nor a header, nor a tree item, so it read as a second tree with no
-# root. the fields are simply items of the ONE tree opened above.
-echo "   ├─ status: $STACK_STATUS"
-if [[ -n "$STACK_REASON" ]]; then
-  echo "   ├─ reason: $STACK_REASON"
-else
-  echo "   ├─ reason: (none)"
+  echo ""
+  echo "🐈 smooth sailin!"
+  echo ""
+  # a terminal mascot takes an artifact block, as every kin skill's does. this skill
+  # closed on the bare mascot, so the run ended with a cat and no verdict
+  # (rule.require.consistent-skill-contracts).
+  echo "⛵ aws.cloudformation.status --stack $STACK_NAME"
+  echo "   └─ status: $STACK_STATUS"
+  exit 0
 fi
 
-# get failed events
-# the `└─` close of the tree, so its children sit at 6 spaces — no gutter, because no item
-# follows. `   failed events` was the second glyph-less stray line.
-echo "   └─ failed events"
-EVENTS_JSON=$(aws cloudformation describe-stack-events --stack-name "$STACK_NAME" --max-items 50 --output json)
-FAILED_COUNT=$(echo "$EVENTS_JSON" | jq '[.StackEvents[] | select(.ResourceStatus | contains("FAILED"))] | length')
+# --env prep: find which prep stacks cloudformation knows, then render each in its own tree
+SUMMARIES="$(get_stack_summaries)" || halt_open_tree "aws error" "$HEADER" \
+  "list-stacks failed (the aws error is above)" \
+  "hint: check your aws session, e.g. aws sso login"
+KNOWN=()
+for CANDIDATE in "${PREP_CANDIDATES[@]}"; do
+  if is_stack_known "$SUMMARIES" "$CANDIDATE"; then KNOWN+=("$CANDIDATE"); fi
+done
 
-# the event list nests UNDER the `└─ failed events` item, so every depth here gains 3
-# spaces. it used to render at the same 3-space depth as the tree's own items, which read
-# as a flat sibling list rather than as the children of the item that introduced it.
-if [[ "$FAILED_COUNT" == "0" ]]; then
-  echo "      └─ (none)"
-else
-  echo "$EVENTS_JSON" | jq -r --argjson total "$FAILED_COUNT" '
-    [.StackEvents[] | select(.ResourceStatus | contains("FAILED"))]
-    | to_entries[]
-    | .key as $idx
-    | .value as $ev
-    | ($ev.Timestamp | split(".")[0] + "Z" | sub("T"; " ")) as $time
-    | ($ev.ResourceStatusReason // "(no reason)" | gsub("\n"; " ")) as $reason
-    | if $idx == ($total - 1) then
-        "      └─ " + $time + " " + $ev.LogicalResourceId + " (" + $ev.ResourceStatus + ")\n" +
-        "         └─ " + $reason
-      else
-        "      ├─ " + $time + " " + $ev.LogicalResourceId + " (" + $ev.ResourceStatus + ")\n" +
-        "      │  └─ " + $reason
-      end
-  '
+if [[ ${#KNOWN[@]} -eq 0 ]]; then
+  echo "   └─ halted: no prep stack known"
+  echo ""
+  echo "🐈 wet paws..."
+  echo ""
+  echo "$HEADER"
+  echo "   ├─ no live stack and no removed stack named"
+  echo "   │  ├─ ${PREP_CANDIDATES[0]}"
+  echo "   │  └─ ${PREP_CANDIDATES[1]}"
+  echo "   └─ hint: check --env, or name the stack with --stack <name>"
+  exit 1
 fi
+
+KNOWN_LABEL="$(printf '%s, ' "${KNOWN[@]}")"
+echo "   └─ prep stacks known: ${KNOWN_LABEL%, }"
+
+VERDICTS=()
+for NAME in "${KNOWN[@]}"; do
+  echo ""
+  echo "⛵ aws.cloudformation.status --stack $NAME"
+  echo "   ├─ stack: $NAME"
+  render_stack "$NAME" "$SUMMARIES"
+  VERDICTS+=("$NAME: $STACK_STATUS")
+done
 
 echo ""
 echo "🐈 smooth sailin!"
 echo ""
-# a terminal mascot takes an artifact block, as every kin skill's does. this skill closed
-# on the bare mascot, so the run ended with a cat and no verdict
-# (rule.require.consistent-skill-contracts).
-echo "⛵ aws.cloudformation.status --stack $STACK_NAME"
-echo "   └─ status: $STACK_STATUS"
+echo "$HEADER"
+VERDICT_COUNT=${#VERDICTS[@]}
+for ((i = 0; i < VERDICT_COUNT; i++)); do
+  if (( i == VERDICT_COUNT - 1 )); then
+    echo "   └─ ${VERDICTS[i]}"
+  else
+    echo "   ├─ ${VERDICTS[i]}"
+  fi
+done
