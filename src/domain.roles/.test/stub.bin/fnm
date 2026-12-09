@@ -19,6 +19,12 @@ set -euo pipefail
 
 HELD_DIR="${HOME}/.stub.fnm"
 
+# an alias (`lts/*`) carries a slash, so each held version's marker name has its slashes
+# swapped for `%`, which no version or alias contains
+held_marker_of() {
+  echo "$HELD_DIR/${1//\//%}"
+}
+
 if [[ "${1:-}" == "install" ]]; then
   want="${2:-}"
   if [[ "${STUB_FNM_INSTALL_FAIL:-}" == "1" ]]; then
@@ -26,7 +32,7 @@ if [[ "${1:-}" == "install" ]]; then
     exit 1
   fi
   mkdir -p "$HELD_DIR"
-  : > "$HELD_DIR/$want"
+  : > "$(held_marker_of "$want")"
   echo "fnm: installed node $want"
   exit 0
 fi
@@ -34,7 +40,7 @@ fi
 if [[ "${1:-}" == "exec" && "${2:-}" == "--using" ]]; then
   want="${3:-}"
   shift 3
-  if [[ ! -e "$HELD_DIR/$want" ]]; then
+  if [[ ! -e "$(held_marker_of "$want")" ]]; then
     echo "error: requested version $want is not currently installed" >&2
     exit 1
   fi

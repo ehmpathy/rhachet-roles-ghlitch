@@ -697,4 +697,49 @@ describe('deploy (contract renders)', () => {
       });
     },
   );
+
+  given('[case10] an alias .nvmrc (`lts/*`) is always handed to fnm', () => {
+    // an alias names no version this skill can compare, so no host node ever satisfies it:
+    // fnm alone can expand it. with no fnm, the drift belays like any other.
+    const scene = useBeforeAll(async () => {
+      const withFnm = setupRepo({ slug: 'deploy-node-alias', nvmrc: 'lts' });
+      const sansFnm = setupRepo({ slug: 'deploy-node-alias-nofnm', nvmrc: 'lts' });
+      return {
+        withFnm: runDeployWithStubs({
+          args: '--env prep',
+          cwd: withFnm,
+          env: { STUB_NODE_VERSION: 'v22.11.0' },
+        }),
+        sansFnm: runDeployWithStubs({
+          args: '--env prep',
+          cwd: sansFnm,
+          env: { STUB_NODE_VERSION: 'v22.11.0' },
+          withoutFnm: true,
+        }),
+      };
+    });
+
+    when('[t0] fnm is on PATH', () => {
+      then('the deploy runs via fnm at the alias', () => {
+        expect(scene.withFnm.exitCode).toBe(0);
+        expect(scene.withFnm.stdout).toContain(
+          '   ├─ node: lts/* (from .nvmrc; host has v22.11.0, run via fnm)',
+        );
+        expect(scene.withFnm.stdout).toContain('fnm-exec: node lts/*');
+      });
+    });
+
+    when('[t1] fnm is absent', () => {
+      then('it belays (exit 2) and names the alias, the host node, and the fix', () => {
+        expect(scene.sansFnm.exitCode).toBe(2);
+        expect(scene.sansFnm.stdout).toContain(
+          'the build must run on node lts/* (.nvmrc); the host has v22.11.0',
+        );
+        expect(scene.sansFnm.stdout).toContain(
+          'fix: install fnm, or put node lts/* on the PATH',
+        );
+        expect(scene.sansFnm.stdout).not.toContain('export credentials from');
+      });
+    });
+  });
 });
