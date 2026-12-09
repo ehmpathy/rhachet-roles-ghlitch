@@ -127,6 +127,7 @@ exports[`uses (deploy.uses + provision.uses prod gate) given: [case11] consumer 
 
 ⛵ deploy --env prod
    ├─ env: prod
+   ├─ command: deploy:prod (declared in package.json)
    ├─ check the gate...
    │  ├─
    │  │
@@ -578,6 +579,7 @@ exports[`uses (deploy.uses + provision.uses prod gate) given: [case18b] every co
 
 ⛵ deploy --env prod
    ├─ env: prod
+   ├─ command: deploy:prod (declared in package.json)
    ├─ check the gate...
    │  ├─
    │  │

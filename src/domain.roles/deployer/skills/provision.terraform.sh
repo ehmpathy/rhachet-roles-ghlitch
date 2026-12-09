@@ -29,8 +29,9 @@
 ######################################################################
 set -euo pipefail
 
-# help
-if [[ "${1:-}" == "help" || "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then
+# .what = the help render, one copy, called from the arg loop
+# .why  = rhx prepends --skill/--repo/--role, so help is read in the loop, never as $1
+show_help() {
   echo "🐈 heres the deal..."
   echo ""
   echo "⛵ provision.terraform"
@@ -42,12 +43,16 @@ if [[ "${1:-}" == "help" || "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then
   echo "  --env      environment: test, prep, or prod"
   echo "  --approve  auto-approve terraform apply (no prompt)"
   echo ""
+  echo "pin check:"
+  echo "  the root's required_version must admit the terraform on PATH, judged from the"
+  echo "  root dir (so a tfenv .terraform-version there counts) before any credential export"
+  echo ""
   echo "examples:"
   echo "  rhx provision.terraform init --env prep"
   echo "  rhx provision.terraform plan --env prep"
   echo "  rhx provision.terraform apply --env prod --approve"
   exit 0
-fi
+}
 
 # clear extant AWS_PROFILE to avoid interference
 unset AWS_PROFILE 2>/dev/null || true
@@ -107,22 +112,7 @@ while [[ $# -gt 0 ]]; do
       shift
       ;;
     help|--help|-h)
-      echo "🐈 heres the deal..."
-      echo ""
-      echo "⛵ provision.terraform"
-      echo ""
-      echo "usage:"
-      echo "  rhx provision.terraform <command> --env <env> [--approve]"
-      echo ""
-      echo "options:"
-      echo "  --env      environment: test, prep, or prod"
-      echo "  --approve  auto-approve terraform apply (no prompt)"
-      echo ""
-      echo "examples:"
-      echo "  rhx provision.terraform init --env prep"
-      echo "  rhx provision.terraform plan --env prep"
-      echo "  rhx provision.terraform apply --env prod --approve"
-      exit 0
+      show_help
       ;;
     *)
       TERRAFORM_ARGS+=("$1")
@@ -306,6 +296,22 @@ halt_terraform_read() {
   exit 1
 }
 
+# a json pin is one this check cannot parse; refuse it rather than run as if unpinned
+TF_JSON_PIN_FILES="$(get_all_terraform_root_json_pin_files dir="$ROOT_DIR")" || halt_terraform_read \
+  reason='unreadable terraform root' \
+  error="could not read the .tf.json files of provision/aws/environments/$ENV_DIR (the error is above)" \
+  fix="make the .tf.json files under provision/aws/environments/$ENV_DIR readable, then retry"
+if [[ -n "$TF_JSON_PIN_FILES" ]]; then
+  echo "   └─ blocked: json terraform pin"
+  echo ""
+  echo "🐈 belay that..."
+  echo ""
+  echo "✋ ConstraintError: the root declares required_version in json, which the pin check cannot read"
+  echo "   ├─ in: provision/aws/environments/$ENV_DIR/$(echo "$TF_JSON_PIN_FILES" | head -n 1)"
+  echo "   └─ fix: declare required_version in a .tf file (terraform { required_version = \"...\" })"
+  exit 2
+fi
+
 # read every pin the root declares. read loops, not mapfile: mapfile is absent from the
 # bash 3.2 a macos host ships
 TF_PINS_TEXT="$(get_all_terraform_root_constraints dir="$ROOT_DIR")" || halt_terraform_read \
@@ -337,7 +343,7 @@ if [[ ${#TF_PIN_ARGS[@]} -gt 0 ]]; then
   TF_FOUND="$(cd "$ROOT_DIR" && get_one_terraform_path_version)" || halt_terraform_read \
     reason='terraform version failed' \
     error='the terraform on PATH failed to report its version (its error is above)' \
-    fix='repair the terraform on PATH (try: terraform version), then retry'
+    fix='repair the terraform on PATH (try: terraform version; under tfenv, tfenv install), then retry'
   TF_VERDICT="$(get_one_terraform_pin_verdict found="$TF_FOUND" "${TF_PIN_ARGS[@]}")"
   TF_FIX="fix: put a terraform that admits $TF_PIN_LABEL on the PATH (tfenv: check for a stale .terraform-version, then tfenv install)"
 

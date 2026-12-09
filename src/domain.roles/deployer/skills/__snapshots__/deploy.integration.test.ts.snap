@@ -10,6 +10,10 @@ usage:
 
 options:
   --env    environment: prep or prod
+
+reads, from the repo root:
+  package.json  prep runs deploy:prep, else deploy:dev; prod runs deploy:prod
+  .nvmrc        the build runs on this node: the host's when it fits, else via fnm
 "
 `;
 
@@ -81,6 +85,7 @@ exports[`deploy (contract renders) given: [case5] the prod gate decides whether 
 
 ⛵ deploy --env prod
    ├─ env: prod
+   ├─ command: deploy:prod (declared in package.json)
    ├─ check the gate...
    │  ├─
    │  │
@@ -106,6 +111,7 @@ exports[`deploy (contract renders) given: [case5] the prod gate decides whether 
 
 ⛵ deploy --env prod
    ├─ env: prod
+   ├─ command: deploy:prod (declared in package.json)
    ├─ check the gate...
    │  ├─
    │  │
@@ -143,6 +149,7 @@ exports[`deploy (contract renders) given: [case6] the serverless deploy is FRAME
 
 ⛵ deploy --env prod
    ├─ env: prod
+   ├─ command: deploy:prod (declared in package.json)
    ├─ check the gate...
    │  ├─
    │  │
@@ -150,7 +157,6 @@ exports[`deploy (contract renders) given: [case6] the serverless deploy is FRAME
    │  │     └─ authorized via local unlimited grant
    │  │
    │  └─
-   ├─ command: deploy:prod (declared in package.json)
    ├─ export credentials from: stub-aws-profile
    ├─ access: prod
    └─ eyes on target...
@@ -264,6 +270,7 @@ exports[`deploy (contract renders) given: [case7] a repo whose .nvmrc declares v
 
 ⛵ deploy --env prod
    ├─ env: prod
+   ├─ command: deploy:prod (declared in package.json)
    ├─ check the gate...
    │  ├─
    │  │
@@ -271,7 +278,6 @@ exports[`deploy (contract renders) given: [case7] a repo whose .nvmrc declares v
    │  │     └─ authorized via local unlimited grant
    │  │
    │  └─
-   ├─ command: deploy:prod (declared in package.json)
    ├─ install node v22.21.0 via fnm...
    │  ├─
    │  │
@@ -485,13 +491,6 @@ exports[`deploy (contract renders) given: [case9] deploy --env prep runs the pre
 
 ⛵ deploy --env prod
    ├─ env: prod
-   ├─ check the gate...
-   │  ├─
-   │  │
-   │  │  🦺 deploy.uses --env prod
-   │  │     └─ authorized via local unlimited grant
-   │  │
-   │  └─
    └─ blocked: no prod deploy command
 
 🐈 belay that...

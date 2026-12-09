@@ -1002,6 +1002,71 @@ describe('deploy (contract renders)', () => {
     });
   });
 
+  given('[case13] a prod belay on a repo read spends no prod use', () => {
+    // the gate decrements a quota grant (and revokes it at zero); every pure read of the
+    // repo runs before it, so a belay there must leave the one granted use in place
+    const scene = useBeforeAll(async () => {
+      const run = (input: {
+        slug: string;
+        declares: 'deploy-noprod' | 'deploy-dev';
+        nvmrc?: string;
+      }): {
+        deploy: ReturnType<typeof runDeploy>;
+        after: ReturnType<typeof runDeployerSkill>;
+      } => {
+        const dir = setupRepo({
+          slug: input.slug,
+          declares: input.declares,
+          nvmrc: input.nvmrc,
+        });
+        runDeployerSkill({
+          skill: 'deploy.uses.sh',
+          args: 'set --quant 1 --env prod',
+          cwd: dir,
+        });
+        const deploy = runDeploy({ args: '--env prod', cwd: dir });
+        const after = runDeployerSkill({
+          skill: 'uses._.check.sh',
+          args: '--meter deploy.uses --env prod',
+          cwd: dir,
+        });
+        return { deploy, after };
+      };
+      return {
+        noProd: run({ slug: 'deploy-quota-noprod', declares: 'deploy-noprod' }),
+        emptyNvmrc: run({
+          slug: 'deploy-quota-empty-nvmrc',
+          declares: 'deploy-dev',
+          nvmrc: 'empty',
+        }),
+      };
+    });
+
+    when('[t0] package.json declares no deploy:prod', () => {
+      then('the deploy belays (exit 2) before the gate', () => {
+        expect(scene.noProd.deploy.exitCode).toBe(2);
+        expect(scene.noProd.deploy.stdout).not.toContain('check the gate...');
+      });
+
+      then('the granted use is still there to spend', () => {
+        expect(scene.noProd.after.exitCode).toBe(0);
+      });
+    });
+
+    when('[t1] the .nvmrc is empty', () => {
+      then('the deploy belays (exit 2) before the gate', () => {
+        expect(scene.emptyNvmrc.deploy.exitCode).toBe(2);
+        expect(scene.emptyNvmrc.deploy.stdout).not.toContain(
+          'check the gate...',
+        );
+      });
+
+      then('the granted use is still there to spend', () => {
+        expect(scene.emptyNvmrc.after.exitCode).toBe(0);
+      });
+    });
+  });
+
   given('[case11] an .nvmrc that holds only whitespace', () => {
     // an empty declaration names no node: fnm must never receive an empty version
     const scene = useBeforeAll(async () => {

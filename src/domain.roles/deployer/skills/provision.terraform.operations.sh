@@ -14,6 +14,7 @@
 # operations (every one reads named args, `key=value`):
 #   get_all_terraform_root_constraints dir=<root>          # each required_version, one per line
 #   get_all_terraform_root_constraint_files dir=<root>     # each .tf file that declares one
+#   get_all_terraform_root_json_pin_files dir=<root>       # each .tf.json file that names one
 #   get_one_terraform_path_version                         # the PATH terraform's version, or empty
 #   get_one_terraform_pin_verdict found=<v> pin=<c>...     # admitted · refused · unreadable · absent
 #   as_terraform_pin_label pin=<c>...                      # `>= 1.5; >= 1.7`
@@ -27,6 +28,11 @@
 #     "no pin" or "no terraform"
 #   - the grammar is terraform's: =, !=, >, >=, <, <=, ~>, a bare version, comma-joined
 #     clauses, and every declaration must hold
+#
+# known bound:
+#   - the hcl read is line-wise: a `required_version` line inside a multi-line `/* */`
+#     block comment reads as a live pin. that errs toward a stricter check, never an
+#     unpinned run; a json pin (`.tf.json`) is listed so the caller refuses it
 ######################################################################
 
 # .what = every `required_version` string declared across a root's `.tf` files
@@ -64,6 +70,28 @@ get_all_terraform_root_constraint_files() {
     found=0
     # the same line shape the pin read accepts, so the two never disagree on a file
     grep -qE '^([^#/]*[{[:space:]])?required_version[[:space:]]*=' "$tf" || found=$?
+    (( found == 2 )) && return 1
+    (( found == 0 )) && basename "$tf"
+  done
+  return 0
+}
+
+# .what = the `.tf.json` files of a root that name `required_version`, relative to the root
+# .why  = terraform reads json config too, but the pin read here parses only hcl; a json pin
+#         left unread would let the verb run unpinned, so the caller refuses it instead
+# .return = 1 when a `.tf.json` file cannot be read (grep exits 2), never a silent skip
+get_all_terraform_root_json_pin_files() {
+  local dir='' arg tf found
+  for arg in "$@"; do
+    case "$arg" in
+      dir=*) dir="${arg#dir=}" ;;
+    esac
+  done
+  for tf in "$dir"/*.tf.json; do
+    # skip only the unmatched glob; a broken link or odd entry is read, so it faults loud
+    [[ -e "$tf" || -L "$tf" ]] || continue
+    found=0
+    grep -q '"required_version"' "$tf" || found=$?
     (( found == 2 )) && return 1
     (( found == 0 )) && basename "$tf"
   done

@@ -12,6 +12,10 @@ options:
   --env      environment: test, prep, or prod
   --approve  auto-approve terraform apply (no prompt)
 
+pin check:
+  the root's required_version must admit the terraform on PATH, judged from the
+  root dir (so a tfenv .terraform-version there counts) before any credential export
+
 examples:
   rhx provision.terraform init --env prep
   rhx provision.terraform plan --env prep
@@ -442,7 +446,7 @@ exports[`provision.terraform (contract renders) given: [case12] a read of the pi
 🐈 wet paws...
 
 💥 MalfunctionError: the terraform on PATH failed to report its version (its error is above)
-   └─ fix: repair the terraform on PATH (try: terraform version), then retry
+   └─ fix: repair the terraform on PATH (try: terraform version; under tfenv, tfenv install), then retry
 "
 `;
 
@@ -458,7 +462,7 @@ exports[`provision.terraform (contract renders) given: [case12] a read of the pi
 🐈 wet paws...
 
 💥 MalfunctionError: the terraform on PATH failed to report its version (its error is above)
-   └─ fix: repair the terraform on PATH (try: terraform version), then retry
+   └─ fix: repair the terraform on PATH (try: terraform version; under tfenv, tfenv install), then retry
 "
 `;
 
@@ -477,5 +481,22 @@ exports[`provision.terraform (contract renders) given: [case13] a tfenv host who
    ├─ pin: >= 1.7 (provision/aws/environments/prep/versions.tf)
    ├─ found: 0.14.11 (terraform on PATH)
    └─ fix: put a terraform that admits >= 1.7 on the PATH (tfenv: check for a stale .terraform-version, then tfenv install)
+"
+`;
+
+exports[`provision.terraform (contract renders) given: [case14] a root that pins required_version in a .tf.json file when: [t0] plan runs against it then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+⛵ provision.terraform --env prep plan
+   ├─ env: prep
+   ├─ cmd: terraform plan
+   ├─ dir: prep
+   └─ blocked: json terraform pin
+
+🐈 belay that...
+
+✋ ConstraintError: the root declares required_version in json, which the pin check cannot read
+   ├─ in: provision/aws/environments/prep/versions.tf.json
+   └─ fix: declare required_version in a .tf file (terraform { required_version = "..." })
 "
 `;

@@ -6,7 +6,7 @@ import {
   PATH_WITHOUT_RHX,
 } from '@src/domain.roles/.test/runRoleSkill';
 
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DEPLOYER_FIXTURE, runDeployerSkill } from './.test/runDeployerSkill';
 
@@ -967,4 +967,39 @@ describe('aws.cloudformation.status (contract renders)', () => {
       });
     },
   );
+
+  given('[case15] the repo root holds no usable package.json', () => {
+    // the service name comes from package.json; its absence or a broken file must belay
+    // with the fix, never die raw on jq under set -e
+    const scene = useBeforeAll(async () => {
+      const absentDir = genTempDir({ slug: 'cfn-status-no-pkg', git: true });
+      const brokenDir = genTempDir({ slug: 'cfn-status-bad-pkg', git: true });
+      writeFileSync(join(brokenDir, 'package.json'), '{ "name": ');
+      return {
+        absent: runStatus({ args: '--env prep', cwd: absentDir }),
+        broken: runStatus({ args: '--env prep', cwd: brokenDir }),
+      };
+    });
+
+    when('[t0] package.json is absent', () => {
+      then('it belays (exit 2) and names the fix', () => {
+        expect(scene.absent.exitCode).toBe(2);
+        expect(scene.absent.stdout).toContain(
+          'no package.json at the repo root',
+        );
+        expect(scene.absent.stdout).toContain(
+          'fix: run from the service repo whose package.json names the service',
+        );
+      });
+    });
+
+    when('[t1] package.json is not json', () => {
+      then('it belays (exit 2) and names the fix', () => {
+        expect(scene.broken.exitCode).toBe(2);
+        expect(scene.broken.stdout).toContain(
+          'package.json at the repo root is not valid json',
+        );
+      });
+    });
+  });
 });

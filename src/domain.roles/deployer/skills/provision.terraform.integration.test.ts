@@ -48,7 +48,8 @@ const setupRepo = (input: {
     | 'tf.env.ceiling'
     | 'tf.env.unreadable'
     | 'tf.env.split'
-    | 'tf.env.stale-tfenv';
+    | 'tf.env.stale-tfenv'
+    | 'tf.env.json-pin';
 }): string =>
   genTempDir({
     slug: input.slug,
@@ -1096,4 +1097,43 @@ describe('provision.terraform (contract renders)', () => {
       });
     },
   );
+
+  given('[case14] a root that pins required_version in a .tf.json file', () => {
+    // the pin read parses hcl only; a json pin left unread would let the verb run unpinned
+    const scene = useBeforeAll(async () => {
+      const dir = setupRepo({
+        slug: 'tf-pin-json',
+        envDirs: ['prep'],
+        envFixture: 'tf.env.json-pin',
+      });
+      return runDeployerSkill(
+        { skill: 'provision.terraform.sh', args: 'plan --env prep', cwd: dir },
+        {
+          env: {
+            PATH: genStubBinPath({ cwd: dir }),
+            STUB_TERRAFORM_VERSION: '1.9.8',
+          },
+        },
+      );
+    });
+
+    when('[t0] plan runs against it', () => {
+      then('it refuses the json pin (exit 2), before terraform runs', () => {
+        expect(scene.exitCode).toBe(2);
+        expect(scene.stdout).toContain(
+          '✋ ConstraintError: the root declares required_version in json, which the pin check cannot read',
+        );
+        expect(scene.stdout).toContain(
+          'in: provision/aws/environments/prep/versions.tf.json',
+        );
+        expect(scene.stdout).not.toContain('terraform-argv:');
+        expect(scene.stdout).not.toContain('export credentials from');
+        expectHeaderTreeClosed(scene.stdout);
+      });
+
+      then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+        expect(scene.stdout).toMatchSnapshot();
+      });
+    });
+  });
 });

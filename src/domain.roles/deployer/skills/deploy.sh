@@ -28,8 +28,9 @@
 ######################################################################
 set -euo pipefail
 
-# help
-if [[ "${1:-}" == "help" || "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then
+# .what = the help render, one copy, called from the arg loop
+# .why  = rhx prepends --skill/--repo/--role, so help is read in the loop, never as $1
+show_help() {
   echo "🐈 heres the deal..."
   echo ""
   echo "⛵ deploy"
@@ -39,8 +40,12 @@ if [[ "${1:-}" == "help" || "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then
   echo ""
   echo "options:"
   echo "  --env    environment: prep or prod"
+  echo ""
+  echo "reads, from the repo root:"
+  echo "  package.json  prep runs deploy:prep, else deploy:dev; prod runs deploy:prod"
+  echo "  .nvmrc        the build runs on this node: the host's when it fits, else via fnm"
   exit 0
-fi
+}
 
 # clear extant AWS_PROFILE to avoid interference
 unset AWS_PROFILE 2>/dev/null || true
@@ -214,16 +219,7 @@ while [[ $# -gt 0 ]]; do
       shift
       ;;
     help|--help|-h)
-      echo "🐈 heres the deal..."
-      echo ""
-      echo "⛵ deploy"
-      echo ""
-      echo "usage:"
-      echo "  rhx deploy --env <env>"
-      echo ""
-      echo "options:"
-      echo "  --env    environment: prep or prod"
-      exit 0
+      show_help
       ;;
     *)
       echo "🐈 belay that..."
@@ -271,17 +267,8 @@ echo ""
 echo "⛵ deploy --env $ENV"
 echo "   ├─ env: $ENV"
 
-# prod gate: deploys to prod require an explicit deploy.uses grant. framed in this
-# skill's own treestruct sub.bucket, under a labeled item, so the gate's two-header
-# block reads as a child of this run rather than a wall at column 0
-# (rule.require.nest-subskill-output-in-buckets).
-if [[ "$ENV" == "prod" ]]; then
-  echo "   ├─ check the gate..."
-  # _or_belay, not `|| exit $?`: a blocked gate must close THIS tree and state the
-  # verdict at column 0, never exit mid-frame and leave the ⛵ tree half-drawn.
-  run_sub_bucket_or_belay "   │  " "⛵ deploy" "blocked at the gate" \
-    bash "$DEPLOYER_SKILL_DIR/uses._.check.sh" --meter deploy.uses --env prod
-fi
+# every read below, up to the prod gate, is pure: a belay there spends no prod use.
+# the gate sits after them and before the first side effect (fnm install, credentials)
 
 # the repo root holds the command table and the node pin. outside a git repo there is no
 # root to read: git's own error stays on stderr, and the belay names the fix
@@ -294,7 +281,7 @@ fi
 # ── command ─────────────────────────────────────────────────────────────────────────
 # the deploy command is read from the repo's own package.json, never assumed: prep tries
 # `deploy:prep`, then the prior practice's `deploy:dev`; prod reads `deploy:prod`. none
-# declared → a constraint, decided before node or credentials.
+# declared → a constraint, decided before the gate, node, or credentials.
 DEPLOY_CANDIDATES_LABEL="$(as_deploy_command_candidates_label env="$ENV")"
 if [[ ! -f "$GIT_ROOT/package.json" ]]; then
   belay_deploy close="no $ENV deploy command" \
@@ -318,9 +305,11 @@ echo "   ├─ command: $DEPLOY_CMD (declared in package.json)"
 # ── node ────────────────────────────────────────────────────────────────────────────
 # the build must run on the node the repo's `.nvmrc` declares, never the host's: a repo
 # pinned to one node and built on another dies deep in the build with no fix named.
-# decided BEFORE the credential read, so a host that cannot serve the declared node stops
-# before any credential is touched. (`--using` is fnm's own flag name.)
+# decided BEFORE the gate and the credential read, so a host that cannot serve the declared
+# node stops before a prod use is spent or a credential is touched. the fnm fetch, a side
+# effect, waits until after the gate. (`--using` is fnm's own flag name.)
 NODE_RUNNER=()
+NODE_VIA_FNM="false"
 if [[ -f "$GIT_ROOT/.nvmrc" ]]; then
   NODE_WANT="$(tr -d '[:space:]' < "$GIT_ROOT/.nvmrc")" || halt_deploy close='.nvmrc unreadable' \
     error="could not read $GIT_ROOT/.nvmrc (the error is above)" \
@@ -356,19 +345,34 @@ if [[ -f "$GIT_ROOT/.nvmrc" ]]; then
         error="the build must run on node $NODE_WANT (.nvmrc); the host has $NODE_HOST_LABEL" \
         fix="install fnm, or put node $NODE_WANT on the PATH"
     fi
-
-    # fetch the declared node once, only when fnm does not yet hold it
-    if ! fnm exec --using "$NODE_WANT" node --version >/dev/null 2>&1; then
-      echo "   ├─ install node $NODE_WANT via fnm..."
-      run_sub_bucket "   │  " fnm install "$NODE_WANT" || halt_deploy \
-        close="fnm could not install node $NODE_WANT" \
-        error="fnm could not install node $NODE_WANT (.nvmrc)" \
-        fix="fnm install $NODE_WANT, then retry"
-    fi
-
-    echo "   ├─ node: $NODE_WANT (from .nvmrc; host has $NODE_HOST_LABEL, run via fnm)"
-    NODE_RUNNER=(fnm exec --using "$NODE_WANT")
+    NODE_VIA_FNM="true"
   fi
+fi
+
+# prod gate: deploys to prod require an explicit deploy.uses grant. framed in this
+# skill's own treestruct sub.bucket, under a labeled item, so the gate's two-header
+# block reads as a child of this run rather than a wall at column 0
+# (rule.require.nest-subskill-output-in-buckets).
+if [[ "$ENV" == "prod" ]]; then
+  echo "   ├─ check the gate..."
+  # _or_belay, not `|| exit $?`: a blocked gate must close THIS tree and state the
+  # verdict at column 0, never exit mid-frame and leave the ⛵ tree half-drawn.
+  run_sub_bucket_or_belay "   │  " "⛵ deploy" "blocked at the gate" \
+    bash "$DEPLOYER_SKILL_DIR/uses._.check.sh" --meter deploy.uses --env prod
+fi
+
+# fetch the declared node once, only when fnm serves it and does not yet hold it
+if [[ "$NODE_VIA_FNM" == "true" ]]; then
+  if ! fnm exec --using "$NODE_WANT" node --version >/dev/null 2>&1; then
+    echo "   ├─ install node $NODE_WANT via fnm..."
+    run_sub_bucket "   │  " fnm install "$NODE_WANT" || halt_deploy \
+      close="fnm could not install node $NODE_WANT" \
+      error="fnm could not install node $NODE_WANT (.nvmrc)" \
+      fix="fnm install $NODE_WANT, then retry"
+  fi
+
+  echo "   ├─ node: $NODE_WANT (from .nvmrc; host has $NODE_HOST_LABEL, run via fnm)"
+  NODE_RUNNER=(fnm exec --using "$NODE_WANT")
 fi
 
 # source aws credentials from keyrack

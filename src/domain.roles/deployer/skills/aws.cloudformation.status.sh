@@ -110,7 +110,25 @@ done
 
 # get service name from package.json
 GIT_ROOT=$(git rev-parse --show-toplevel 2>/dev/null || echo ".")
-SERVICE=$(jq -r '.name' "$GIT_ROOT/package.json")
+# an absent or broken package.json belays with its fix, never dies raw under set -e;
+# jq's own parse error stays on stderr
+if [[ ! -f "$GIT_ROOT/package.json" ]]; then
+  echo "🐈 belay that..."
+  echo ""
+  echo "⛵ aws.cloudformation.status"
+  echo "   ├─ no package.json at the repo root ($GIT_ROOT)"
+  echo "   └─ fix: run from the service repo whose package.json names the service"
+  exit 2
+fi
+SERVICE=""
+if ! SERVICE=$(jq -r '.name' "$GIT_ROOT/package.json"); then
+  echo "🐈 belay that..."
+  echo ""
+  echo "⛵ aws.cloudformation.status"
+  echo "   ├─ package.json at the repo root is not valid json (the jq error is above)"
+  echo "   └─ fix: repair $GIT_ROOT/package.json, then retry"
+  exit 2
+fi
 if [[ -z "$SERVICE" || "$SERVICE" == "null" ]]; then
   echo "🐈 belay that..."
   echo ""
