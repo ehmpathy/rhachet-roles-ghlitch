@@ -6,4 +6,4 @@
 - rework: clean — the stage is one guarded paragraph; removal is a cut
 - confidence 80%: the stage is the heavier half, its `GIT_DIR` export is awkward (see `.what is awkward`), and it is a bridge — app-marketplace-web#439 moves to `pnpm-lock.yaml`, after which the stage never fires there. the alternative is a belay that tells the crew to `npm ci` by hand, which would replace their pnpm `node_modules` until the merge
 - where: `1.vision.yield.md` `.the solution`
-- verdict: open
+- verdict: overruled by the behavioral lead (seed S1) — cut. the stage is a bridge that never fires after app-marketplace-web#439, and the task's proof waits on #439. gap 1 ships the node half only

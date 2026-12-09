@@ -2,16 +2,19 @@
 ######################################################################
 # .what = unstage paths (the mirror of git.stage.add)
 #
-# .why  = a path staged by mistake, or one a .gitignore rule now
-#         excludes, must leave the index before a commit. the worktree
-#         copy stays as is; only the index entry is dropped
+# .why  = a path staged by mistake must leave the index before a commit;
+#         a path already committed that a .gitignore rule now excludes must
+#         leave the tree (--untrack). the worktree copy stays as is either way
 #
 # usage:
-#   rhx git.stage.del --path <path> [--path <path> ...]
+#   rhx git.stage.del --path <path> [--path <path> ...]            # unstage: index back to HEAD
+#   rhx git.stage.del --path <path> [--path <path> ...] --untrack  # untrack: drop from the tree
 #   rhx git.stage.del --help
 #
 # guarantee:
 #   - touches the index only; never the worktree file
+#   - default unstages (git reset); --untrack removes the index entry so the
+#     next commit deletes the path from the tree (git rm --cached)
 #   - idempotent: an unstaged path is a no-op
 #   - paths must sit within the repo
 #   - exit 0 = done, 1 = git malfunction, 2 = bad input
@@ -23,16 +26,21 @@ show_help() {
   echo ""
   echo "🦺 git.stage.del"
   echo "   ├─ usage"
-  echo "   │  └─ rhx git.stage.del --path <path> [--path <path> ...]"
+  echo "   │  ├─ rhx git.stage.del --path <path> [--path <path> ...]"
+  echo "   │  └─ rhx git.stage.del --path <path> [--path <path> ...] --untrack"
   echo "   └─ effect"
-  echo "      └─ drops each path from the index; the worktree file stays"
+  echo "      ├─ default: unstage each path (the index returns to HEAD)"
+  echo "      ├─ --untrack: drop each path from the tree at the next commit"
+  echo "      └─ either way, the worktree file stays"
 }
 
 # parse named args
 PATHS=()
+UNTRACK="false"
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --path) PATHS+=("${2:?--path needs a value}"); shift 2 ;;
+    --untrack) UNTRACK="true"; shift ;;
     --help|-h|help) show_help; exit 0 ;;
     --skill|--repo|--role) shift 2 ;;
     *) echo "✋ ConstraintError: unknown arg '$1'" >&2; echo "   fix: rhx git.stage.del --help" >&2; exit 2 ;;
@@ -56,7 +64,22 @@ for p in "${PATHS[@]}"; do
   fi
 done
 
-# drop the index entries
+# untrack: drop the index entries, so the next commit removes the paths from the tree.
+# --ignore-unmatch keeps a path never tracked a no-op (idempotent)
+if [[ "$UNTRACK" == "true" ]]; then
+  if ! git rm -r -q --cached --ignore-unmatch -- "${PATHS[@]}"; then
+    echo "💥 MalfunctionError: git rm --cached failed for: ${PATHS[*]}" >&2
+    exit 1
+  fi
+  echo "🐈 gotcha!"
+  echo ""
+  echo "🦺 git.stage.del --untrack"
+  echo "   └─ untracked (the worktree copy stays)"
+  for p in "${PATHS[@]}"; do echo "      ├─ $p"; done
+  exit 0
+fi
+
+# unstage: return the index entries to HEAD
 if ! git reset -q -- "${PATHS[@]}"; then
   echo "💥 MalfunctionError: git reset failed for: ${PATHS[*]}" >&2
   exit 1

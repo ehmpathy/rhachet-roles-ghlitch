@@ -25,6 +25,7 @@ dist
 
 # route goal memory: verbatim asks, clock times included, which check.timestamps forbids in tracked files
 .route/*/.goals/
+.behavior/*/.goals/
 node_modules
 !.test*/**/node_modules
 !.test*/**/node_modules/**
