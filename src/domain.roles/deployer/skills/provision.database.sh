@@ -382,7 +382,10 @@ run_sub_bucket "   │  " "$SKILL_DIR/use.rds.capacity.sh" --env "$ENV" || exit 
 # keyrack in CI regardless of --auth.
 if [[ -z "${AWS_ACCESS_KEY_ID:-}" ]]; then
   AWS_PROFILE=$(rhx keyrack get --owner ehmpath --env "$ENV" --key AWS_PROFILE --value)
-  eval "$(aws configure export-credentials --profile "$AWS_PROFILE" --format env)"
+  # captured first: an `eval` of a failed substitution returns 0, so a lapsed session would
+  # run on with no credentials; the capture halts here under set -e, the aws error visible
+  AWS_CREDS="$(aws configure export-credentials --profile "$AWS_PROFILE" --format env)"
+  eval "$AWS_CREDS"
   unset AWS_PROFILE AWS_DEFAULT_PROFILE 2>/dev/null || true
 fi
 

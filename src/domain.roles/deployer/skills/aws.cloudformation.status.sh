@@ -395,14 +395,14 @@ get_one_stack_view() {
       surface_aws_error
       halt_open_tree reason='aws error' depth="$depth" at="$name" \
         error="describe-stacks failed for $name (the aws error is above)" \
-        item='hint: check your aws session, e.g. aws sso login'
+        item="hint: if the aws session lapsed, rhx keyrack unlock --owner ehmpath --env $KEYRACK_ENV"
     fi
 
     # read the summaries once, only when a removed stack is in question
     if [[ -z "$summaries" ]]; then
       summaries="$(get_all_stack_summaries)" || halt_open_tree reason='aws error' depth="$depth" at="$name" \
         error='list-stacks failed (the aws error is above)' \
-        item='hint: check your aws session, e.g. aws sso login'
+        item="hint: if the aws session lapsed, rhx keyrack unlock --owner ehmpath --env $KEYRACK_ENV"
     fi
 
     removed_id="$(get_one_removed_stack_id summaries="$summaries" name="$name")" || halt_open_tree \
@@ -419,7 +419,7 @@ get_one_stack_view() {
       surface_aws_error
       halt_open_tree reason='aws error' depth="$depth" at="$name" \
         error="describe-stacks failed for the removed $name (the aws error is above)" \
-        item='hint: check your aws session, e.g. aws sso login'
+        item="hint: if the aws session lapsed, rhx keyrack unlock --owner ehmpath --env $KEYRACK_ENV"
     }
     events_which="$removed_id"
     events_max=''
@@ -437,7 +437,7 @@ get_one_stack_view() {
     surface_aws_error
     halt_open_tree reason='aws error' depth="$depth" at="$name" \
       error="describe-stack-events failed for $name (the aws error is above)" \
-      item='hint: check your aws session, e.g. aws sso login'
+      item="hint: if the aws session lapsed, rhx keyrack unlock --owner ehmpath --env $KEYRACK_ENV"
   }
   failed_count="$(echo "$events_json" | jq '[.StackEvents[] | select(.ResourceStatus | contains("FAILED"))] | length')" || halt_open_tree \
     reason='unreadable aws reply' depth="$depth" at="$name" \
@@ -530,7 +530,7 @@ get_all_known_prep_stacks() {
     if [[ $rc -eq 2 ]]; then
       halt_open_tree reason='aws reply unreadable' \
         error='list-stacks returned a reply jq could not read' \
-        item='hint: retry; if it persists, run aws cloudformation list-stacks by hand'
+        item='hint: rerun; if it repeats, check the aws cli version'
     fi
     if [[ $rc -eq 0 ]]; then echo "$name"; fi
   done
@@ -588,14 +588,14 @@ if [[ -z "$AWS_PROFILE" ]]; then
 fi
 
 # export credentials
-if ! eval "$(aws configure export-credentials --profile "$AWS_PROFILE" --format env)"; then
+if ! AWS_CREDS="$(aws configure export-credentials --profile "$AWS_PROFILE" --format env)" || ! eval "$AWS_CREDS"; then
   echo "   └─ halted: absent credentials"
   echo ""
   echo "🐈 wet paws..."
   echo ""
   echo "⛵ aws.cloudformation.status"
   echo "   ├─ absent credentials from profile $AWS_PROFILE"
-  echo "   └─ hint: aws sso login --profile $AWS_PROFILE"
+  echo "   └─ hint: rhx keyrack unlock --owner ehmpath --env $KEYRACK_ENV"
   exit 1
 fi
 unset AWS_PROFILE AWS_DEFAULT_PROFILE
@@ -620,7 +620,7 @@ fi
 # the one tree opened above — one ⛵ header per mascot, so a second stack never reprints it
 SUMMARIES="$(get_all_stack_summaries)" || halt_open_tree reason='aws error' \
   error='list-stacks failed (the aws error is above)' \
-  item='hint: check your aws session, e.g. aws sso login'
+  item="hint: if the aws session lapsed, rhx keyrack unlock --owner ehmpath --env $KEYRACK_ENV"
 # a fault halts inside the read: its capture holds the halt, printed as is
 CANDIDATE_ARGS=()
 CANDIDATE_ITEMS=()

@@ -411,7 +411,7 @@ if [[ -z "$CREDS" ]]; then
   echo ""
   echo "⛵ provision.terraform"
   echo "   ├─ absent credentials from profile $AWS_PROFILE_NAME"
-  echo "   └─ hint: aws sso login --profile $AWS_PROFILE_NAME"
+  echo "   └─ hint: rhx keyrack unlock --owner ehmpath --env $ENV"
   exit 1
 fi
 

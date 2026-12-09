@@ -36,6 +36,12 @@ argv_value_of() {
 }
 
 if [[ "${1:-}" == "configure" && "${2:-}" == "export-credentials" ]]; then
+  # STUB_AWS_EXPORT_FAILS makes the export fail as a lapsed session does, so a case can
+  # observe the fix each skill names there
+  if [[ -n "${STUB_AWS_EXPORT_FAILS:-}" ]]; then
+    echo "stub: the sso token has expired and its refresh failed" >&2
+    exit 255
+  fi
   echo "export AWS_ACCESS_KEY_ID=stub-access-key-id"
   echo "export AWS_SECRET_ACCESS_KEY=stub-secret-access-key"
   echo "export AWS_SESSION_TOKEN=stub-session-token"

@@ -234,12 +234,12 @@ if [[ -z "${AWS_ACCESS_KEY_ID:-}" ]]; then
   # the `if !` guard is the point: an unguarded eval let a failed credential read die under
   # set -e with aws's own message at column 0 and no belay at all — no mascot, no header, no
   # hint (rule.require.errors-name-the-fix).
-  if ! eval "$(aws configure export-credentials --profile "$AWS_PROFILE" --format env)"; then
+  if ! AWS_CREDS="$(aws configure export-credentials --profile "$AWS_PROFILE" --format env)" || ! eval "$AWS_CREDS"; then
     echo "🐈 wet paws..."
     echo ""
     echo "🦺 invoke.command"
     echo "   ├─ absent credentials from profile $AWS_PROFILE"
-    echo "   └─ hint: aws sso login --profile $AWS_PROFILE"
+    echo "   └─ hint: rhx keyrack unlock --owner ehmpath --env $ENV"
     exit 1
   fi
 

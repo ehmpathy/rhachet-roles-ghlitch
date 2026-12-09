@@ -191,14 +191,14 @@ if [[ -z "$AWS_PROFILE" ]]; then
 fi
 
 # export credentials
-if ! eval "$(aws configure export-credentials --profile "$AWS_PROFILE" --format env)"; then
+if ! AWS_CREDS="$(aws configure export-credentials --profile "$AWS_PROFILE" --format env)" || ! eval "$AWS_CREDS"; then
   echo "   └─ halted: absent credentials"
   echo ""
   echo "🐈 wet paws..."
   echo ""
   echo "⛵ aws.cloudformation.rollback"
   echo "   ├─ absent credentials from profile $AWS_PROFILE"
-  echo "   └─ hint: aws sso login --profile $AWS_PROFILE"
+  echo "   └─ hint: rhx keyrack unlock --owner ehmpath --env $KEYRACK_ENV"
   exit 1
 fi
 unset AWS_PROFILE AWS_DEFAULT_PROFILE

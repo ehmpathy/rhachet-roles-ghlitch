@@ -200,7 +200,7 @@ exports[`aws.cloudformation.status (contract renders) given: [case9] describe-st
 🐈 wet paws...
 
 💥 MalfunctionError: describe-stacks failed for svc-test-prep (the aws error is above)
-   └─ hint: check your aws session, e.g. aws sso login
+   └─ hint: if the aws session lapsed, rhx keyrack unlock --owner ehmpath --env prep
 "
 `;
 
@@ -354,7 +354,7 @@ exports[`aws.cloudformation.status (contract renders) given: [case12] an aws rea
 🐈 wet paws...
 
 💥 MalfunctionError: describe-stack-events failed for svc-test-prep (the aws error is above)
-   └─ hint: check your aws session, e.g. aws sso login
+   └─ hint: if the aws session lapsed, rhx keyrack unlock --owner ehmpath --env prep
 "
 `;
 
@@ -369,7 +369,7 @@ exports[`aws.cloudformation.status (contract renders) given: [case12] an aws rea
 🐈 wet paws...
 
 💥 MalfunctionError: describe-stacks failed for the removed svc-test-prep (the aws error is above)
-   └─ hint: check your aws session, e.g. aws sso login
+   └─ hint: if the aws session lapsed, rhx keyrack unlock --owner ehmpath --env prep
 "
 `;
 
@@ -387,7 +387,7 @@ exports[`aws.cloudformation.status (contract renders) given: [case13] --env prep
 🐈 wet paws...
 
 💥 MalfunctionError: describe-stack-events failed for svc-test-prep (the aws error is above)
-   └─ hint: check your aws session, e.g. aws sso login
+   └─ hint: if the aws session lapsed, rhx keyrack unlock --owner ehmpath --env prep
 "
 `;
 
@@ -402,6 +402,6 @@ exports[`aws.cloudformation.status (contract renders) given: [case14] --env prep
 🐈 wet paws...
 
 💥 MalfunctionError: list-stacks returned a reply jq could not read
-   └─ hint: retry; if it persists, run aws cloudformation list-stacks by hand
+   └─ hint: rerun; if it repeats, check the aws cli version
 "
 `;

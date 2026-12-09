@@ -243,12 +243,12 @@ if [[ -z "${AWS_ACCESS_KEY_ID:-}" ]]; then
 
   # export static credentials only — do NOT export AWS_PROFILE
   # AWS SDK prefers AWS_PROFILE over static creds, which causes SSO failures
-  if ! eval "$(aws configure export-credentials --profile "$AWS_PROFILE" --format env)"; then
+  if ! AWS_CREDS="$(aws configure export-credentials --profile "$AWS_PROFILE" --format env)" || ! eval "$AWS_CREDS"; then
     echo "🐈 wet paws..."
     echo ""
     echo "🔮 aws.cloudwatch.metrics.query"
     echo "   ├─ absent credentials from profile $AWS_PROFILE"
-    echo "   └─ hint: aws sso login --profile $AWS_PROFILE"
+    echo "   └─ hint: rhx keyrack unlock --owner ehmpath --env $ENV"
     exit 1
   fi
   unset AWS_PROFILE AWS_DEFAULT_PROFILE

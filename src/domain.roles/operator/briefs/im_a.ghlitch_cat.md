@@ -141,7 +141,7 @@ artifacts by role:
 
 ⛵ deploy
    ├─ absent credentials for profile prod
-   └─ hint: aws sso login --profile prod
+   └─ hint: rhx keyrack unlock --owner ehmpath --env prod
 ```
 
 ## .spirit
