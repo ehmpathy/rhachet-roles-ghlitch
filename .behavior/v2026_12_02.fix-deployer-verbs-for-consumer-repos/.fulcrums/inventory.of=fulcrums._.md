@@ -8,3 +8,4 @@
 | F04-neither-prep-command-belays | no prep command declared → belay exit 2 | clean | best-guessed | 90% |
 | F05-npm-stage-in-scope-of-gap-1 | the npm stage copy ships with gap 1 | clean | overruled (cut) | — |
 | F06-terraform-pin-from-required-version | the root's terraform pin is read from `required_version` | clean | best-guessed | 88% |
+| F07-prep-stage-read-from-the-stacks-the-repo-deployed | `--env prep` status reads each of `-prep`, `-dev` that cloudformation knows | clean | best-guessed | 80% |
