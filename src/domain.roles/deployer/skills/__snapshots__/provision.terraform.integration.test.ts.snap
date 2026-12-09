@@ -288,7 +288,7 @@ exports[`provision.terraform (contract renders) given: [case8] a root that requi
    ├─ env: prep
    ├─ cmd: terraform plan
    ├─ dir: prep
-   └─ blocked: terraform below the root's pin
+   └─ blocked: terraform not admitted by the root's pin
 
 🐈 belay that...
 

@@ -319,7 +319,8 @@ if [[ ${#TF_PINS[@]} -gt 0 ]]; then
     if [[ -z "$TF_FOUND" ]]; then
       echo "   └─ blocked: no terraform on PATH"
     else
-      echo "   └─ blocked: terraform below the root's pin"
+      # "not admitted", never "below": an upper bound (`~> 1.7`, `< 1.9`) refuses a version above it
+      echo "   └─ blocked: terraform not admitted by the root's pin"
     fi
     echo ""
     echo "🐈 belay that..."

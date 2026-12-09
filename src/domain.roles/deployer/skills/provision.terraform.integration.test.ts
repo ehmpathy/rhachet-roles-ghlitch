@@ -41,7 +41,7 @@ const setupRepo = (input: {
   slug: string;
   envDirs: string[];
   // `tf.env.pinned` declares `required_version = ">= 1.7"`; the default declares none
-  envFixture?: 'tf.env' | 'tf.env.pinned';
+  envFixture?: 'tf.env' | 'tf.env.pinned' | 'tf.env.ceiling';
 }): string =>
   genTempDir({
     slug: input.slug,
@@ -681,6 +681,48 @@ describe('provision.terraform (contract renders)', () => {
 
       then('the FULL stdout matches snapshot (visual vibecheck)', () => {
         expect(scene.absent.stdout).toMatchSnapshot();
+      });
+    });
+  });
+
+  given('[case9] a root whose pin has a ceiling (~> 1.7)', () => {
+    // a refusal can sit ABOVE the pin: `~> 1.7` refuses 2.x. the close must name the
+    // refusal for what it is, never as "below" — a host one major too new must not be
+    // told to look for an older terraform it does not need.
+    const scene = useBeforeAll(async () => {
+      const above = setupRepo({
+        slug: 'tf-pin-above',
+        envDirs: ['prep'],
+        envFixture: 'tf.env.ceiling',
+      });
+      return {
+        above: runDeployerSkill(
+          { skill: 'provision.terraform.sh', args: 'plan --env prep', cwd: above },
+          {
+            env: {
+              PATH: genStubBinPath({ cwd: above }),
+              STUB_TERRAFORM_VERSION: '2.1.0',
+            },
+          },
+        ),
+      };
+    });
+
+    when('[t0] PATH terraform is 2.1.0', () => {
+      then('it is a constraint error (exit 2) before the credential export', () => {
+        expect(scene.above.exitCode).toBe(2);
+        expect(scene.above.stdout).not.toContain('export credentials from');
+        expect(scene.above.stdout).not.toContain('terraform-argv:');
+      });
+
+      then('the close names the refusal, not a direction', () => {
+        expect(scene.above.stdout).toContain(
+          "   └─ blocked: terraform not admitted by the root's pin",
+        );
+        expect(scene.above.stdout).not.toContain('below');
+        expect(scene.above.stdout).toContain(
+          "✋ ConstraintError: terraform 2.1.0 on PATH does not admit the root's required_version ~> 1.7",
+        );
       });
     });
   });
