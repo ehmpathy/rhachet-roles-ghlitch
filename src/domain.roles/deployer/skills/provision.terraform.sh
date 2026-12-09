@@ -24,7 +24,8 @@
 # guarantee:
 #   - exit 0 = terraform completed
 #   - exit 1 = malfunction (aws error, terraform error)
-#   - exit 2 = constraint (absent args, bad env, absent dir)
+#   - exit 2 = constraint (absent args, bad env, absent dir, a PATH terraform the
+#     root's required_version does not admit, judged before any credential export)
 ######################################################################
 set -euo pipefail
 
@@ -276,6 +277,68 @@ fi
 # no tree. the tree therefore stays OPEN through them, and every belay between here and
 # the close pays for that by closing it on the way out.
 echo "   ├─ dir: $ENV_DIR"
+
+# ── terraform pin ───────────────────────────────────────────────────────────────────
+# the root's `required_version` must admit the terraform on PATH. judged HERE, before the
+# credential export, so a stale host stops with the pin and the fix before any state is
+# touched — never deep in terraform init. a root that declares no pin runs as before.
+source "$DEPLOYER_SKILL_DIR/provision.terraform.operations.sh"
+ROOT_DIR="$ENVIRONMENTS_DIR/$ENV_DIR"
+# read loops, not mapfile: mapfile is absent from the bash 3.2 a macos host ships
+TF_PINS=()
+while IFS= read -r TF_PIN; do TF_PINS+=("$TF_PIN"); done < <(get_terraform_root_constraints "$ROOT_DIR")
+if [[ ${#TF_PINS[@]} -gt 0 ]]; then
+  TF_PIN_LABEL="$(IFS=';'; echo "${TF_PINS[*]}" | sed 's/;/; /g')"
+  TF_PIN_FILES=()
+  while IFS= read -r TF_PIN_FILE; do TF_PIN_FILES+=("$TF_PIN_FILE"); done < <(get_terraform_root_constraint_files "$ROOT_DIR")
+  TF_PIN_FILES_LABEL="$(IFS=','; echo "${TF_PIN_FILES[*]}" | sed 's/,/, /g')"
+  TF_PIN_PATHS_LABEL="$(printf 'provision/aws/environments/%s/%s\n' "$ENV_DIR" "${TF_PIN_FILES[@]}" | paste -sd ',' | sed 's/,/, /g')"
+  TF_FOUND="$(get_terraform_path_version)"
+
+  TF_VERDICT=1
+  if [[ -n "$TF_FOUND" ]]; then
+    TF_VERDICT=0
+    is_terraform_version_admitted "$TF_FOUND" "${TF_PINS[@]}" || TF_VERDICT=$?
+  fi
+
+  # a pin outside terraform's grammar cannot be judged; say so rather than guess
+  if [[ "$TF_VERDICT" == 2 ]]; then
+    echo "   └─ blocked: unreadable terraform pin"
+    echo ""
+    echo "🐈 belay that..."
+    echo ""
+    echo "✋ ConstraintError: the root's required_version is outside terraform's grammar"
+    echo "   ├─ pin: $TF_PIN_LABEL ($TF_PIN_PATHS_LABEL)"
+    echo "   └─ fix: write each clause as <op> <version>, op one of = != > >= < <= ~>"
+    exit 2
+  fi
+
+  # absent or refused: name the pin, what was found, and the fix
+  if [[ "$TF_VERDICT" == 1 ]]; then
+    TF_FIX="fix: put a terraform that admits $TF_PIN_LABEL on the PATH (tfenv: check for a stale .terraform-version, then tfenv install)"
+    if [[ -z "$TF_FOUND" ]]; then
+      echo "   └─ blocked: no terraform on PATH"
+    else
+      echo "   └─ blocked: terraform below the root's pin"
+    fi
+    echo ""
+    echo "🐈 belay that..."
+    echo ""
+    if [[ -z "$TF_FOUND" ]]; then
+      echo "✋ ConstraintError: no terraform on PATH; the root's required_version is $TF_PIN_LABEL"
+      echo "   ├─ pin: $TF_PIN_LABEL ($TF_PIN_PATHS_LABEL)"
+      echo "   ├─ found: none (no terraform on PATH)"
+    else
+      echo "✋ ConstraintError: terraform $TF_FOUND on PATH does not admit the root's required_version $TF_PIN_LABEL"
+      echo "   ├─ pin: $TF_PIN_LABEL ($TF_PIN_PATHS_LABEL)"
+      echo "   ├─ found: $TF_FOUND (terraform on PATH)"
+    fi
+    echo "   └─ $TF_FIX"
+    exit 2
+  fi
+
+  echo "   ├─ terraform: $TF_FOUND (admits $TF_PIN_LABEL, from $TF_PIN_FILES_LABEL)"
+fi
 
 # get AWS profile from keyrack
 AWS_PROFILE_NAME=$(rhx keyrack get --key AWS_PROFILE --env "$ENV" --owner ehmpath --value || echo "")

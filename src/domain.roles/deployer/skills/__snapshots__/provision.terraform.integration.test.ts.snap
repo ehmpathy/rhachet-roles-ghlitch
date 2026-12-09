@@ -254,3 +254,65 @@ exports[`provision.terraform (contract renders) given: [case7] the terraform run
    └─ provisioned
 "
 `;
+
+exports[`provision.terraform (contract renders) given: [case8] a root that requires terraform >= 1.7 when: [t0] PATH terraform is 1.9.8 then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+⛵ provision.terraform --env prep plan
+   ├─ env: prep
+   ├─ cmd: terraform plan
+   ├─ dir: prep
+   ├─ terraform: 1.9.8 (admits >= 1.7, from versions.tf)
+   ├─ export credentials from: stub-aws-profile
+   └─ run terraform...
+      ├─
+      │
+      │  Terraform used the selected providers to generate the plan below.
+      │
+      │  Plan: 0 to add, 0 to change, 0 to destroy.
+      │  terraform-argv: plan
+      │
+      └─
+
+🐈 smooth sailin!
+
+⛵ provision.terraform --env prep plan
+   └─ provisioned
+"
+`;
+
+exports[`provision.terraform (contract renders) given: [case8] a root that requires terraform >= 1.7 when: [t1] PATH terraform is 0.14.11 then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+⛵ provision.terraform --env prep plan
+   ├─ env: prep
+   ├─ cmd: terraform plan
+   ├─ dir: prep
+   └─ blocked: terraform below the root's pin
+
+🐈 belay that...
+
+✋ ConstraintError: terraform 0.14.11 on PATH does not admit the root's required_version >= 1.7
+   ├─ pin: >= 1.7 (provision/aws/environments/prep/versions.tf)
+   ├─ found: 0.14.11 (terraform on PATH)
+   └─ fix: put a terraform that admits >= 1.7 on the PATH (tfenv: check for a stale .terraform-version, then tfenv install)
+"
+`;
+
+exports[`provision.terraform (contract renders) given: [case8] a root that requires terraform >= 1.7 when: [t2] PATH holds no terraform then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+⛵ provision.terraform --env prep plan
+   ├─ env: prep
+   ├─ cmd: terraform plan
+   ├─ dir: prep
+   └─ blocked: no terraform on PATH
+
+🐈 belay that...
+
+✋ ConstraintError: no terraform on PATH; the root's required_version is >= 1.7
+   ├─ pin: >= 1.7 (provision/aws/environments/prep/versions.tf)
+   ├─ found: none (no terraform on PATH)
+   └─ fix: put a terraform that admits >= 1.7 on the PATH (tfenv: check for a stale .terraform-version, then tfenv install)
+"
+`;

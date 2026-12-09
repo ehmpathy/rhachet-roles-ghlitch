@@ -16,6 +16,14 @@
 ######################################################################
 set -euo pipefail
 
+# `version -json` answers the version a case declares via STUB_TERRAFORM_VERSION, so the
+# root-pin check can be driven to admit or refuse on any host. it answers ONLY that, so a
+# case can prove the verb never ran terraform past `version` when it refused.
+if [[ "${1:-}" == "version" && "${2:-}" == "-json" ]]; then
+  echo "{\"terraform_version\":\"${STUB_TERRAFORM_VERSION:-1.9.8}\",\"platform\":\"linux_amd64\"}"
+  exit 0
+fi
+
 echo "Terraform used the selected providers to generate the plan below."
 echo ""
 echo "Plan: 0 to add, 0 to change, 0 to destroy."
