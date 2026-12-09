@@ -10,7 +10,7 @@ usage:
   rhx aws.cloudformation.status --stack <name>
 
 options:
-  --env    environment: prep or prod
+  --env    environment: prep or prod (prep reads each of <service>-prep, <service>-dev it finds)
   --stack  explicit stack name (overrides --env)
 "
 `;

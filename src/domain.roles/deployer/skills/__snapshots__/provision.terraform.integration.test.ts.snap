@@ -316,3 +316,20 @@ exports[`provision.terraform (contract renders) given: [case8] a root that requi
    └─ fix: put a terraform that admits >= 1.7 on the PATH (tfenv: check for a stale .terraform-version, then tfenv install)
 "
 `;
+
+exports[`provision.terraform (contract renders) given: [case10] a root whose pin is outside terraform's grammar when: [t0] PATH terraform is 1.9.8 then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+⛵ provision.terraform --env prep plan
+   ├─ env: prep
+   ├─ cmd: terraform plan
+   ├─ dir: prep
+   └─ blocked: unreadable terraform pin
+
+🐈 belay that...
+
+✋ ConstraintError: the root's required_version is outside terraform's grammar
+   ├─ pin: approx 1.7 (provision/aws/environments/prep/versions.tf)
+   └─ fix: write each clause as <op> <version>, op one of = != > >= < <= ~>
+"
+`;

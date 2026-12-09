@@ -41,7 +41,11 @@ const setupRepo = (input: {
   slug: string;
   envDirs: string[];
   // `tf.env.pinned` declares `required_version = ">= 1.7"`; the default declares none
-  envFixture?: 'tf.env' | 'tf.env.pinned' | 'tf.env.ceiling';
+  envFixture?:
+    | 'tf.env'
+    | 'tf.env.pinned'
+    | 'tf.env.ceiling'
+    | 'tf.env.unreadable';
 }): string =>
   genTempDir({
     slug: input.slug,
@@ -761,6 +765,62 @@ describe('provision.terraform (contract renders)', () => {
         expect(scene.above.stdout).toContain(
           "✋ ConstraintError: terraform 2.1.0 on PATH does not admit the root's required_version ~> 1.7",
         );
+      });
+    });
+  });
+
+  given("[case10] a root whose pin is outside terraform's grammar", () => {
+    // a pin the verb cannot read must never be judged: no false admit, no false refuse
+    const scene = useBeforeAll(async () => {
+      const dir = setupRepo({
+        slug: 'tf-pin-unreadable',
+        envDirs: ['prep'],
+        envFixture: 'tf.env.unreadable',
+      });
+      return {
+        result: runDeployerSkill(
+          {
+            skill: 'provision.terraform.sh',
+            args: 'plan --env prep',
+            cwd: dir,
+          },
+          {
+            env: {
+              PATH: genStubBinPath({ cwd: dir }),
+              STUB_TERRAFORM_VERSION: '1.9.8',
+            },
+          },
+        ),
+      };
+    });
+
+    when('[t0] PATH terraform is 1.9.8', () => {
+      then(
+        'it is a constraint error (exit 2) before the credential export',
+        () => {
+          expect(scene.result.exitCode).toBe(2);
+          expect(scene.result.stdout).not.toContain('export credentials from');
+          expect(scene.result.stdout).not.toContain('terraform-argv:');
+        },
+      );
+
+      then('the belay names the pin, where it lives, and the grammar', () => {
+        expect(scene.result.stdout).toContain(
+          '   └─ blocked: unreadable terraform pin',
+        );
+        expect(scene.result.stdout).toContain(
+          "✋ ConstraintError: the root's required_version is outside terraform's grammar",
+        );
+        expect(scene.result.stdout).toContain(
+          '   ├─ pin: approx 1.7 (provision/aws/environments/prep/versions.tf)',
+        );
+        expect(scene.result.stdout).toContain(
+          '   └─ fix: write each clause as <op> <version>, op one of = != > >= < <= ~>',
+        );
+      });
+
+      then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+        expect(scene.result.stdout).toMatchSnapshot();
       });
     });
   });

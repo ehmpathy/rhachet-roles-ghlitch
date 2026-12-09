@@ -39,7 +39,7 @@ if [[ "${1:-}" == "help" || "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then
   echo "  rhx aws.cloudformation.status --stack <name>"
   echo ""
   echo "options:"
-  echo "  --env    environment: prep or prod"
+  echo "  --env    environment: prep or prod (prep reads each of <service>-prep, <service>-dev it finds)"
   echo "  --stack  explicit stack name (overrides --env)"
   exit 0
 fi
@@ -102,7 +102,7 @@ while [[ $# -gt 0 ]]; do
       echo "  rhx aws.cloudformation.status --stack <name>"
       echo ""
       echo "options:"
-      echo "  --env    environment: prep or prod"
+      echo "  --env    environment: prep or prod (prep reads each of <service>-prep, <service>-dev it finds)"
       echo "  --stack  explicit stack name (overrides --env)"
       exit 0
       ;;
