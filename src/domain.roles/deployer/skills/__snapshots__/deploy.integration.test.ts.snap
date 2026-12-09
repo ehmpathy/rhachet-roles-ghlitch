@@ -65,6 +65,7 @@ exports[`deploy (contract renders) given: [case4] a non-prod deploy skips the ga
 
 ⛵ deploy --env prep
    ├─ env: prep
+   ├─ command: deploy:dev (declared in package.json)
    └─ halted: absent credentials
 
 🐈 wet paws...
@@ -119,6 +120,7 @@ exports[`deploy (contract renders) given: [case6] the serverless deploy is FRAME
 
 ⛵ deploy --env prep
    ├─ env: prep
+   ├─ command: deploy:dev (declared in package.json)
    ├─ export credentials from: stub-aws-profile
    ├─ access: prep
    └─ eyes on target...
@@ -148,6 +150,7 @@ exports[`deploy (contract renders) given: [case6] the serverless deploy is FRAME
    │  │     └─ authorized via local unlimited grant
    │  │
    │  └─
+   ├─ command: deploy:prod (declared in package.json)
    ├─ export credentials from: stub-aws-profile
    ├─ access: prod
    └─ eyes on target...
@@ -170,6 +173,7 @@ exports[`deploy (contract renders) given: [case7] a repo whose .nvmrc declares v
 
 ⛵ deploy --env prep
    ├─ env: prep
+   ├─ command: deploy:dev (declared in package.json)
    ├─ install node v22.21.0 via fnm...
    │  ├─
    │  │
@@ -200,6 +204,7 @@ exports[`deploy (contract renders) given: [case7] a repo whose .nvmrc declares v
 
 ⛵ deploy --env prep
    ├─ env: prep
+   ├─ command: deploy:dev (declared in package.json)
    └─ blocked: node drift
 
 🐈 belay that...
@@ -215,6 +220,7 @@ exports[`deploy (contract renders) given: [case7] a repo whose .nvmrc declares v
 
 ⛵ deploy --env prep
    ├─ env: prep
+   ├─ command: deploy:dev (declared in package.json)
    ├─ install node v22.21.0 via fnm...
    │  ├─
    │  │
@@ -228,5 +234,44 @@ exports[`deploy (contract renders) given: [case7] a repo whose .nvmrc declares v
 ⛵ deploy
    ├─ fnm could not install node v22.21.0 (.nvmrc)
    └─ hint: fnm install v22.21.0
+"
+`;
+
+exports[`deploy (contract renders) given: [case9] deploy --env prep runs the prep command the repo declares when: [t0] the repo declares deploy:prep then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+⛵ deploy --env prep
+   ├─ env: prep
+   ├─ command: deploy:prep (declared in package.json)
+   ├─ export credentials from: stub-aws-profile
+   ├─ access: prep
+   └─ eyes on target...
+      ├─
+      │
+      │  serverless: deploy underway
+      │  npm-run: deploy:prep
+      │
+      └─
+
+🐈 smooth sailin!
+
+⛵ deploy --env prep
+   └─ deployed to prep
+"
+`;
+
+exports[`deploy (contract renders) given: [case9] deploy --env prep runs the prep command the repo declares when: [t3] the repo declares neither (F04) then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+⛵ deploy --env prep
+   ├─ env: prep
+   └─ blocked: no prep deploy command
+
+🐈 belay that...
+
+⛵ deploy
+   ├─ package.json declares no prep deploy command
+   ├─ checked: deploy:prep, deploy:dev
+   └─ fix: add a \`deploy:prep\` command (or \`deploy:dev\` on the prior practice)
 "
 `;

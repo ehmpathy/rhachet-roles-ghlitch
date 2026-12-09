@@ -25,6 +25,9 @@ const setupRepo = (input: {
   slug: string;
   // the `.nvmrc` fixture to place at the repo root, by its asset suffix; absent → none
   nvmrc?: string;
+  // which prep deploy command the repo's package.json declares; the prior practice's
+  // `deploy:dev` by default, so the cases written before gap 5 keep their path
+  declares?: 'deploy-dev' | 'deploy-prep' | 'deploy-both' | 'deploy-none';
 }): string =>
   genTempDir({
     slug: input.slug,
@@ -32,7 +35,10 @@ const setupRepo = (input: {
     symlink: [
       { at: 'node_modules', to: 'node_modules' },
       { at: '.agent/keyrack.yml', to: `${DEPLOYER_FIXTURE}/keyrack.yml` },
-      { at: 'package.json', to: `${DEPLOYER_FIXTURE}/package.json` },
+      {
+        at: 'package.json',
+        to: `${DEPLOYER_FIXTURE}/package.${input.declares ?? 'deploy-dev'}.json`,
+      },
       ...(input.nvmrc
         ? [{ at: '.nvmrc', to: `${DEPLOYER_FIXTURE}/nvmrc.${input.nvmrc}` }]
         : []),
@@ -559,6 +565,75 @@ describe('deploy (contract renders)', () => {
         expect(scene.prod.exitCode).toBe(0);
         expect(scene.prod.stdout).toContain('fnm-exec: node v22.21.0');
         expect(scene.prod.stdout).toContain('npm-run: deploy:prod');
+      });
+    });
+  });
+
+  given('[case9] deploy --env prep runs the prep command the repo declares', () => {
+    // the current practice names its prep deploy `deploy:prep` (svc-app-usage-events); the
+    // prior one `deploy:dev`. a hardcoded `deploy:dev` failed on every upgraded repo with
+    // `ERR_PNPM_NO_SCRIPT`, so the verb reads the command table instead.
+    const scene = useBeforeAll(async () => {
+      const prep = setupRepo({ slug: 'deploy-cmd-prep', declares: 'deploy-prep' });
+      const dev = setupRepo({ slug: 'deploy-cmd-dev', declares: 'deploy-dev' });
+      const both = setupRepo({ slug: 'deploy-cmd-both', declares: 'deploy-both' });
+      const none = setupRepo({ slug: 'deploy-cmd-none', declares: 'deploy-none' });
+      return {
+        prep: runDeployWithStubs({ args: '--env prep', cwd: prep }),
+        dev: runDeployWithStubs({ args: '--env prep', cwd: dev }),
+        both: runDeployWithStubs({ args: '--env prep', cwd: both }),
+        none: runDeployWithStubs({ args: '--env prep', cwd: none }),
+      };
+    });
+
+    when('[t0] the repo declares deploy:prep', () => {
+      then('npm run deploy:prep runs', () => {
+        expect(scene.prep.exitCode).toBe(0);
+        expect(scene.prep.stdout).toContain('npm-run: deploy:prep');
+        expect(scene.prep.stdout).toContain(
+          '   ├─ command: deploy:prep (declared in package.json)',
+        );
+      });
+
+      then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+        expect(scene.prep.stdout).toMatchSnapshot();
+      });
+    });
+
+    when('[t1] the repo declares only deploy:dev', () => {
+      then('npm run deploy:dev runs', () => {
+        expect(scene.dev.exitCode).toBe(0);
+        expect(scene.dev.stdout).toContain('npm-run: deploy:dev');
+      });
+    });
+
+    when('[t2] the repo declares both (F02)', () => {
+      then('deploy:prep wins', () => {
+        expect(scene.both.exitCode).toBe(0);
+        expect(scene.both.stdout).toContain('npm-run: deploy:prep');
+        expect(scene.both.stdout).not.toContain('npm-run: deploy:dev');
+      });
+    });
+
+    when('[t3] the repo declares neither (F04)', () => {
+      then('it is a constraint error (exit 2) before any credential read', () => {
+        expect(scene.none.exitCode).toBe(2);
+        expect(scene.none.stdout).not.toContain('export credentials from');
+        expect(scene.none.stdout).not.toContain('npm-run:');
+      });
+
+      then('the belay names both commands and the fix', () => {
+        expect(scene.none.stdout).toContain(
+          'package.json declares no prep deploy command',
+        );
+        expect(scene.none.stdout).toContain(
+          'fix: add a `deploy:prep` command (or `deploy:dev` on the prior practice)',
+        );
+        expectHeaderTreeClosed(scene.none.stdout);
+      });
+
+      then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+        expect(scene.none.stdout).toMatchSnapshot();
       });
     });
   });

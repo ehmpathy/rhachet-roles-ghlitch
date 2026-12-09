@@ -1,0 +1,7 @@
+{
+  "name": "svc-test",
+  "scripts": {
+    "deploy:dev": "echo deploy dev",
+    "deploy:prod": "echo deploy prod"
+  }
+}

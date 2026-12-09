@@ -19,7 +19,9 @@
 # guarantee:
 #   - exit 0 = deploy completed
 #   - exit 1 = malfunction (aws error, deploy failure)
-#   - exit 2 = constraint (absent args, bad env, a node drift with no fnm)
+#   - exit 2 = constraint (absent args, bad env, a node drift with no fnm, no prep
+#     deploy command declared)
+#   - prep runs `deploy:prep` if package.json declares it, else `deploy:dev`
 #   - the build runs on the node the repo's `.nvmrc` declares: direct when the host
 #     node satisfies it, else via `fnm exec`; no `.nvmrc` runs on the host node
 ######################################################################
@@ -163,12 +165,38 @@ if [[ "$ENV" == "prod" ]]; then
     bash "$DEPLOYER_SKILL_DIR/uses._.check.sh" --meter deploy.uses --env prod
 fi
 
+GIT_ROOT="$(git rev-parse --show-toplevel)"
+
+# ── command ─────────────────────────────────────────────────────────────────────────
+# the prep deploy command is read from the repo's own package.json, never assumed: the
+# current practice names it `deploy:prep`, the prior one `deploy:dev`. `deploy:prep` wins
+# when both are declared. neither → a constraint, decided before node or credentials.
+if [[ "$ENV" == "prod" ]]; then
+  DEPLOY_CMD="deploy:prod"
+else
+  DEPLOY_CMD="$(jq -r '
+    if (.scripts["deploy:prep"] // null) != null then "deploy:prep"
+    elif (.scripts["deploy:dev"] // null) != null then "deploy:dev"
+    else "" end' "$GIT_ROOT/package.json")"
+  if [[ -z "$DEPLOY_CMD" ]]; then
+    echo "   └─ blocked: no prep deploy command"
+    echo ""
+    echo "🐈 belay that..."
+    echo ""
+    echo "⛵ deploy"
+    echo "   ├─ package.json declares no prep deploy command"
+    echo "   ├─ checked: deploy:prep, deploy:dev"
+    echo "   └─ fix: add a \`deploy:prep\` command (or \`deploy:dev\` on the prior practice)"
+    exit 2
+  fi
+fi
+echo "   ├─ command: $DEPLOY_CMD (declared in package.json)"
+
 # ── node ────────────────────────────────────────────────────────────────────────────
 # the build must run on the node the repo's `.nvmrc` declares, never the host's: a repo
 # pinned to one node and built on another dies deep in the build with no fix named.
 # decided BEFORE the credential read, so a host that cannot serve the declared node stops
 # before any credential is touched. (`--using` is fnm's own flag name.)
-GIT_ROOT="$(git rev-parse --show-toplevel)"
 NODE_RUNNER=()
 if [[ -f "$GIT_ROOT/.nvmrc" ]]; then
   NODE_WANT="$(tr -d '[:space:]' < "$GIT_ROOT/.nvmrc")"
@@ -264,11 +292,7 @@ echo "   ├─ access: $ACCESS"
 # set -e and a failed deploy would read as a success.
 echo "   └─ eyes on target..."
 # `${NODE_RUNNER[@]+...}` expands to naught when no fnm prefix is owed, safe under set -u
-if [[ "$ENV" == "prod" ]]; then
-  run_sub_bucket "      " ${NODE_RUNNER[@]+"${NODE_RUNNER[@]}"} npm run deploy:prod || exit $?
-else
-  run_sub_bucket "      " ${NODE_RUNNER[@]+"${NODE_RUNNER[@]}"} npm run deploy:dev || exit $?
-fi
+run_sub_bucket "      " ${NODE_RUNNER[@]+"${NODE_RUNNER[@]}"} npm run "$DEPLOY_CMD" || exit $?
 
 echo ""
 echo "🐈 smooth sailin!"
