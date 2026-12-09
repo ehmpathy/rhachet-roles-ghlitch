@@ -40,7 +40,8 @@ get_all_terraform_root_constraints() {
     esac
   done
   for tf in "$dir"/*.tf; do
-    [[ -f "$tf" ]] || continue
+    # skip only the unmatched glob; a broken link or odd entry is read, so it faults loud
+    [[ -e "$tf" || -L "$tf" ]] || continue
     sed -nE 's/^[[:space:]]*required_version[[:space:]]*=[[:space:]]*"([^"]*)".*/\1/p' "$tf" || return 1
   done
 }
@@ -56,7 +57,8 @@ get_all_terraform_root_constraint_files() {
     esac
   done
   for tf in "$dir"/*.tf; do
-    [[ -f "$tf" ]] || continue
+    # skip only the unmatched glob; a broken link or odd entry is read, so it faults loud
+    [[ -e "$tf" || -L "$tf" ]] || continue
     found=0
     grep -qE '^[[:space:]]*required_version[[:space:]]*=' "$tf" || found=$?
     (( found == 2 )) && return 1

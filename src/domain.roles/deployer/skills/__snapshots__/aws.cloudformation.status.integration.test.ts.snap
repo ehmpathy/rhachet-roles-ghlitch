@@ -116,7 +116,7 @@ exports[`aws.cloudformation.status (contract renders) given: [case5] the status 
 exports[`aws.cloudformation.status (contract renders) given: [case6] the stack holds failed events when: [t0] the event list is rendered then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
 "🐈 chartin course...
 
-⛵ aws.cloudformation.status --stack svc-test-prod
+⛵ aws.cloudformation.status --env prod
    ├─ stack: svc-test-prod
    ├─ eyes on target...
    ├─ status: UPDATE_ROLLBACK_FAILED
@@ -129,7 +129,7 @@ exports[`aws.cloudformation.status (contract renders) given: [case6] the stack h
 
 🐈 smooth sailin!
 
-⛵ aws.cloudformation.status --stack svc-test-prod
+⛵ aws.cloudformation.status --env prod
    └─ status: UPDATE_ROLLBACK_FAILED
 "
 `;

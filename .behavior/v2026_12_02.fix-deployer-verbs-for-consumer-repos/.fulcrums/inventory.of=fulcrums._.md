@@ -14,3 +14,4 @@
 | F10-terraform-pin-operations-as-one-sourced-library | the terraform pin operations live in one sourced library | clean | disputed | 85% |
 | F11-test-fixture-builders-keep-optional-inputs | test fixture builders keep their optional inputs | clean | disputed | 80% |
 | F12-cloudformation-status-proved-against-a-stub | cloudformation status is proved against a stub; real-AWS proof rides the prep deploy | dirty | disputed | 70% |
+| F13-terraform-pin-arg-loops-stay-inline | the terraform pin-arg read loops stay inline (bash 3.2 has no mapfile) | clean | disputed | 75% |

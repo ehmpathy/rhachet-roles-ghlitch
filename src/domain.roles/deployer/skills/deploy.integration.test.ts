@@ -472,6 +472,10 @@ describe('deploy (contract renders)', () => {
         nvmrc: 'v22.21.0',
       });
       const prod = setupRepo({ slug: 'deploy-node-prod', nvmrc: 'v22.21.0' });
+      const broken = setupRepo({
+        slug: 'deploy-node-broken',
+        nvmrc: 'v22.21.0',
+      });
       runDeployerSkill({
         skill: 'deploy.uses.sh',
         args: 'allow --env prod',
@@ -505,7 +509,36 @@ describe('deploy (contract renders)', () => {
           cwd: prod,
           env: hostDrift,
         }),
+        broken: runDeployWithStubs({
+          args: '--env prep',
+          cwd: broken,
+          env: { STUB_NODE_VERSION_FAIL: '1' },
+        }),
       };
+    });
+
+    when('[t8] the node on PATH fails to report its version', () => {
+      then('it exits 1 before any credential or build', () => {
+        expect(scene.broken.exitCode).toBe(1);
+        expect(scene.broken.stderr).toContain('libstdc++.so.6');
+        expect(scene.broken.stdout).not.toContain('export credentials from');
+        expect(scene.broken.stdout).not.toContain('npm-run:');
+      });
+
+      then('the tree closes halted, never read as a host with no node', () => {
+        expect(scene.broken.stdout).toContain(
+          '   └─ halted: node --version failed',
+        );
+        expect(scene.broken.stdout).toContain(
+          '💥 MalfunctionError: the node on PATH failed to report its version (its error is above)',
+        );
+        expect(scene.broken.stdout).not.toContain('the host has no node');
+        expectHeaderTreeClosed(scene.broken.stdout);
+      });
+
+      then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+        expect(scene.broken.stdout).toMatchSnapshot();
+      });
     });
 
     when('[t0] the host node is v22.11.0 and fnm is on PATH', () => {

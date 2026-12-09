@@ -6,7 +6,7 @@ import {
   PATH_WITHOUT_RHX,
 } from '@src/domain.roles/.test/runRoleSkill';
 
-import { chmodSync, existsSync, rmSync } from 'node:fs';
+import { existsSync, rmSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   DEPLOYER_FIXTURE,
@@ -919,10 +919,14 @@ describe('provision.terraform (contract renders)', () => {
           { at: 'package.json', to: `${DEPLOYER_FIXTURE}/package.json` },
         ],
       });
-      chmodSync(
-        join(unreadable, 'provision/aws/environments/prep/versions.tf'),
-        0o000,
+      // a link whose target is gone fails to read for every uid, root included; a stripped
+      // read bit would not, since root reads past it
+      const pinPath = join(
+        unreadable,
+        'provision/aws/environments/prep/versions.tf',
       );
+      rmSync(pinPath);
+      symlinkSync('versions.tf.gone', pinPath);
       const versionFails = setupRepo({
         slug: 'tf-pin-version-fails',
         envDirs: ['prep'],

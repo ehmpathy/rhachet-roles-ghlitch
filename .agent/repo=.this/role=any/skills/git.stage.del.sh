@@ -65,24 +65,35 @@ for p in "${PATHS[@]}"; do
   fi
 done
 
+# .what = the paths as the leaves of the verdict branch; the last one closes the tree
+render_paths() {
+  local last=$(( ${#PATHS[@]} - 1 )) i
+  for i in "${!PATHS[@]}"; do
+    if [[ $i -eq $last ]]; then echo "      └─ ${PATHS[$i]}"; continue; fi
+    echo "      ├─ ${PATHS[$i]}"
+  done
+}
+
 # untrack: drop the index entries, so the next commit removes the paths from the tree.
 # --ignore-unmatch keeps a path never tracked a no-op (idempotent)
 if [[ "$UNTRACK" == "true" ]]; then
   if ! git rm -r -q --cached --ignore-unmatch -- "${PATHS[@]}"; then
     echo "💥 MalfunctionError: git rm --cached failed for: ${PATHS[*]}" >&2
+    echo "   fix: clear the cause git names above (e.g. a stale .git/index.lock), then retry" >&2
     exit 1
   fi
   echo "🐈 gotcha!"
   echo ""
   echo "🦺 git.stage.del --untrack"
   echo "   └─ untracked (the worktree copy stays)"
-  for p in "${PATHS[@]}"; do echo "      ├─ $p"; done
+  render_paths
   exit 0
 fi
 
 # unstage: return the index entries to HEAD
 if ! git reset -q -- "${PATHS[@]}"; then
   echo "💥 MalfunctionError: git reset failed for: ${PATHS[*]}" >&2
+  echo "   fix: clear the cause git names above (e.g. a stale .git/index.lock), then retry" >&2
   exit 1
 fi
 
@@ -90,4 +101,4 @@ echo "🐈 gotcha!"
 echo ""
 echo "🦺 git.stage.del"
 echo "   └─ unstaged"
-for p in "${PATHS[@]}"; do echo "      ├─ $p"; done
+render_paths

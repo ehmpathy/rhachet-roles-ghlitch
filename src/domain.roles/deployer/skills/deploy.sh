@@ -322,7 +322,9 @@ echo "   ├─ command: $DEPLOY_CMD (declared in package.json)"
 # before any credential is touched. (`--using` is fnm's own flag name.)
 NODE_RUNNER=()
 if [[ -f "$GIT_ROOT/.nvmrc" ]]; then
-  NODE_WANT="$(tr -d '[:space:]' < "$GIT_ROOT/.nvmrc")"
+  NODE_WANT="$(tr -d '[:space:]' < "$GIT_ROOT/.nvmrc")" || halt_deploy close='.nvmrc unreadable' \
+    error="could not read $GIT_ROOT/.nvmrc (the error is above)" \
+    fix="repair the read access of $GIT_ROOT/.nvmrc, then retry"
 
   # no node on PATH reads as an empty host; a node that is present but fails is a fault
   NODE_HOST=""

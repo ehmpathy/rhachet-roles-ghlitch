@@ -139,6 +139,21 @@ const TEST_CASES: {
   },
   // ~>
   {
+    description: '~> 1 (one segment) admits any later 1.x',
+    given: { version: '1.9.8', constraints: ['~> 1'] },
+    expect: { admitted: true },
+  },
+  {
+    description: '~> 1 (one segment) refuses the next major',
+    given: { version: '2.0.0', constraints: ['~> 1'] },
+    expect: { admitted: false },
+  },
+  {
+    description: '~> 1 (one segment) refuses a lower major',
+    given: { version: '0.14.11', constraints: ['~> 1'] },
+    expect: { admitted: false },
+  },
+  {
     description: '~> 1.7 admits a later minor',
     given: { version: '1.9.8', constraints: ['~> 1.7'] },
     expect: { admitted: true },

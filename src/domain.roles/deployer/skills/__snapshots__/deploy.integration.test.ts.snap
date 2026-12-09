@@ -297,6 +297,21 @@ exports[`deploy (contract renders) given: [case7] a repo whose .nvmrc declares v
 "
 `;
 
+exports[`deploy (contract renders) given: [case7] a repo whose .nvmrc declares v22.21.0 when: [t8] the node on PATH fails to report its version then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+⛵ deploy --env prep
+   ├─ env: prep
+   ├─ command: deploy:dev (declared in package.json)
+   └─ halted: node --version failed
+
+🐈 wet paws...
+
+💥 MalfunctionError: the node on PATH failed to report its version (its error is above)
+   └─ fix: repair the node on PATH (try: node --version), then retry
+"
+`;
+
 exports[`deploy (contract renders) given: [case8] a partial .nvmrc is matched at a segment boundary (F01) when: [t0] .nvmrc is \`22\` and the host is v22.11.0 then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
 "🐈 chartin course...
 

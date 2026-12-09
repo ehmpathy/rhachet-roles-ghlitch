@@ -5,7 +5,7 @@ exports[`git.stage.del given: [case1] a committed path, untracked when: [t0] --u
 
 🦺 git.stage.del --untrack
    └─ untracked (the worktree copy stays)
-      ├─ kept.txt
+      └─ kept.txt
 "
 `;
 
@@ -14,7 +14,7 @@ exports[`git.stage.del given: [case2] a path git never tracked, untracked when: 
 
 🦺 git.stage.del --untrack
    └─ untracked (the worktree copy stays)
-      ├─ loose.txt
+      └─ loose.txt
 "
 `;
 
@@ -23,7 +23,7 @@ exports[`git.stage.del given: [case3] a path staged by mistake, unstaged when: [
 
 🦺 git.stage.del
    └─ unstaged
-      ├─ staged.txt
+      └─ staged.txt
 "
 `;
 
@@ -36,6 +36,20 @@ are terminated then try again. If it still fails, a git process
 may have crashed in this repository earlier:
 remove the file manually to continue.
 💥 MalfunctionError: git rm --cached failed for: kept.txt
+   fix: clear the cause git names above (e.g. a stale .git/index.lock), then retry
+"
+`;
+
+exports[`git.stage.del given: [case4] git cannot write the index when: [t1] the default unstage runs then: the stderr matches snapshot (visual vibecheck) 1`] = `
+"fatal: Unable to create '<repo>/.git/index.lock': File exists.
+
+Another git process seems to be running in this repository, e.g.
+an editor opened by 'git commit'. Please make sure all processes
+are terminated then try again. If it still fails, a git process
+may have crashed in this repository earlier:
+remove the file manually to continue.
+💥 MalfunctionError: git reset failed for: staged.txt
+   fix: clear the cause git names above (e.g. a stale .git/index.lock), then retry
 "
 `;
 

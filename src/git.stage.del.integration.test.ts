@@ -181,13 +181,40 @@ describe('git.stage.del', () => {
     const scene = useBeforeAll(async () => {
       const dir = setupRepo({ slug: 'stage-del-untrack-locked' });
       writeFileSync(join(dir, '.git', 'index.lock'), '');
+      const unstageDir = setupRepo({ slug: 'stage-del-unstage-locked' });
+      writeFileSync(join(unstageDir, '.git', 'index.lock'), '');
       return {
         dir,
         result: runStageDel({
           args: ['--path', 'kept.txt', '--untrack'],
           cwd: dir,
         }),
+        unstageDir,
+        unstage: runStageDel({
+          args: ['--path', 'staged.txt'],
+          cwd: unstageDir,
+        }),
       };
+    });
+
+    when('[t1] the default unstage runs', () => {
+      then('it is a malfunction (exit 1), named on stderr with its fix', () => {
+        expect(scene.unstage.exitCode).toBe(1);
+        expect(scene.unstage.stderr).toContain(
+          '💥 MalfunctionError: git reset failed for: staged.txt',
+        );
+        expect(scene.unstage.stderr).toContain('   fix: clear the cause');
+        expect(scene.unstage.stdout).toEqual('');
+      });
+
+      then('the stderr matches snapshot (visual vibecheck)', () => {
+        expect(
+          asStderrMasked({
+            stderr: scene.unstage.stderr,
+            dir: scene.unstageDir,
+          }),
+        ).toMatchSnapshot();
+      });
     });
 
     when('[t0] --untrack runs', () => {

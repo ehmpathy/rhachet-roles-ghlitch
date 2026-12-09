@@ -413,6 +413,16 @@ describe('aws.cloudformation.status (contract renders)', () => {
         expect(scene.exitCode).toBe(0);
       });
 
+      then(
+        'the header echoes the flag the caller passed, not a --stack',
+        () => {
+          expect(scene.stdout).toContain(
+            '⛵ aws.cloudformation.status --env prod\n   ├─ stack: svc-test-prod\n',
+          );
+          expect(scene.stdout).not.toContain('--stack svc-test-prod');
+        },
+      );
+
       then('the FULL stdout matches snapshot (visual vibecheck)', () => {
         expect(asTimesMasked(scene.stdout)).toMatchSnapshot();
       });

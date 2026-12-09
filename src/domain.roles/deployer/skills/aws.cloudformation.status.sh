@@ -466,18 +466,60 @@ render_stack_view() {
   echo "$events_render"
 }
 
+# .what = the prep stage names cloudformation knows, live or removed, one per line
+# .why  = the prep probe renders only what a repo actually deployed (F07); a reply jq cannot
+#         read halts here, inside the capture, so it never reads as "known" or "not known"
+# reads named args: summaries=<the list-stacks json>, then one candidate=<name> per stage
+get_all_known_prep_stacks() {
+  local summaries='' arg rc
+  local candidates=()
+  for arg in "$@"; do
+    case "$arg" in
+      summaries=*) summaries="${arg#summaries=}" ;;
+      candidate=*) candidates+=("${arg#candidate=}") ;;
+    esac
+  done
+  for name in "${candidates[@]}"; do
+    rc=0
+    is_stack_known summaries="$summaries" name="$name" || rc=$?
+    if [[ $rc -eq 2 ]]; then
+      halt_open_tree reason='aws reply unreadable' \
+        error='list-stacks returned a reply jq could not read' \
+        item='hint: retry; if it persists, run aws cloudformation list-stacks by hand'
+    fi
+    if [[ $rc -eq 0 ]]; then echo "$name"; fi
+  done
+}
+
+# .what = the header line, which echoes the flag the caller passed
+# .why  = a run with `--env prod` must not read back a `--stack` it never received
+# reads named args: stack=<the --stack value, or empty> name=<the resolved stack> env=<the --env value>
+as_status_header() {
+  local stack='' name='' env='' arg
+  for arg in "$@"; do
+    case "$arg" in
+      stack=*) stack="${arg#stack=}" ;;
+      name=*) name="${arg#name=}" ;;
+      env=*) env="${arg#env=}" ;;
+    esac
+  done
+  if [[ -n "$stack" ]]; then
+    echo "⛵ aws.cloudformation.status --stack $name"
+    return
+  fi
+  echo "⛵ aws.cloudformation.status --env $env"
+}
+
 echo "🐈 chartin course..."
 echo ""
 # a `├─` continuation, never a `└─`: the credential step, the status block, and the event
 # list all still follow, so a close here would print them under a tree already ended
+HEADER="$(as_status_header stack="$STACK" name="$STACK_NAME" env="$ENV")"
+echo "$HEADER"
 if [[ "$PREP_PROBE" == "true" ]]; then
-  HEADER="⛵ aws.cloudformation.status --env prep"
-  echo "$HEADER"
   echo "   ├─ env: prep"
 fi
 if [[ "$PREP_PROBE" == "false" ]]; then
-  HEADER="⛵ aws.cloudformation.status --stack $STACK_NAME"
-  echo "$HEADER"
   echo "   ├─ stack: $STACK_NAME"
 fi
 
@@ -534,17 +576,11 @@ fi
 SUMMARIES="$(get_all_stack_summaries)" || halt_open_tree reason='aws error' \
   error='list-stacks failed (the aws error is above)' \
   item='hint: check your aws session, e.g. aws sso login'
+# a fault halts inside the read: its capture holds the halt, printed as is
+KNOWN_TEXT="$(get_all_known_prep_stacks summaries="$SUMMARIES" \
+  candidate="${PREP_CANDIDATES[0]}" candidate="${PREP_CANDIDATES[1]}")" || { echo "$KNOWN_TEXT"; exit 1; }
 KNOWN=()
-for CANDIDATE in "${PREP_CANDIDATES[@]}"; do
-  KNOWN_RC=0
-  is_stack_known summaries="$SUMMARIES" name="$CANDIDATE" || KNOWN_RC=$?
-  if [[ $KNOWN_RC -eq 2 ]]; then
-    halt_open_tree reason='aws reply unreadable' \
-      error='list-stacks returned a reply jq could not read' \
-      item='hint: retry; if it persists, run aws cloudformation list-stacks by hand'
-  fi
-  if [[ $KNOWN_RC -eq 0 ]]; then KNOWN+=("$CANDIDATE"); fi
-done
+if [[ -n "$KNOWN_TEXT" ]]; then mapfile -t KNOWN <<< "$KNOWN_TEXT"; fi
 
 # neither prep stage is known: name both, never guess one
 if [[ ${#KNOWN[@]} -eq 0 ]]; then

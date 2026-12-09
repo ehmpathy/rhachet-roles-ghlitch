@@ -15,6 +15,12 @@
 ######################################################################
 set -euo pipefail
 
+# STUB_NODE_VERSION_FAIL=1 makes `--version` fail as a broken install does, so a case can
+# prove a node that cannot report its version halts the deploy, never reads as no node
+if [[ "${1:-}" == "--version" && "${STUB_NODE_VERSION_FAIL:-}" == "1" ]]; then
+  echo "node: a shared library it needs is absent (libstdc++.so.6: version not found)" >&2
+  exit 127
+fi
 if [[ "${1:-}" == "--version" ]]; then
   echo "${STUB_NODE_VERSION:-v22.11.0}"
   exit 0
