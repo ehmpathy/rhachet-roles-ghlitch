@@ -400,7 +400,9 @@ for NAME in "${KNOWN[@]}"; do
   render_stack "$NAME" "$SUMMARIES" "   │  "
   VERDICTS+=("$NAME: $STACK_STATUS")
 done
-echo "   └─ read: ${#VERDICTS[@]} stack(s)"
+STACK_NOUN="stacks"
+(( ${#VERDICTS[@]} == 1 )) && STACK_NOUN="stack"
+echo "   └─ read: ${#VERDICTS[@]} $STACK_NOUN"
 
 echo ""
 echo "🐈 smooth sailin!"

@@ -104,7 +104,7 @@ exports[`aws.cloudformation.status (contract renders) given: [case5] the status 
    │  ├─ reason: (none)
    │  └─ failed events
    │     └─ (none)
-   └─ read: 1 stack(s)
+   └─ read: 1 stack
 
 🐈 smooth sailin!
 
@@ -216,7 +216,7 @@ exports[`aws.cloudformation.status (contract renders) given: [case11] --env prep
    │  ├─ reason: (none)
    │  └─ failed events
    │     └─ (none)
-   └─ read: 1 stack(s)
+   └─ read: 1 stack
 
 🐈 smooth sailin!
 
@@ -242,7 +242,7 @@ exports[`aws.cloudformation.status (contract renders) given: [case11] --env prep
    │  ├─ reason: (none)
    │  └─ failed events
    │     └─ (none)
-   └─ read: 2 stack(s)
+   └─ read: 2 stacks
 
 🐈 smooth sailin!
 

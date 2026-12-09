@@ -367,7 +367,7 @@ describe('aws.cloudformation.status (contract renders)', () => {
           '⛵ aws.cloudformation.status --env prep',
         ]);
         expect(scene.stdout).toContain('   ├─ stack: svc-test-dev\n');
-        expect(scene.stdout).toContain('   └─ read: 1 stack(s)\n');
+        expect(scene.stdout).toContain('   └─ read: 1 stack\n');
       });
 
       // the terminal mascot used to stand alone, so the run ended on a cat and no verdict.

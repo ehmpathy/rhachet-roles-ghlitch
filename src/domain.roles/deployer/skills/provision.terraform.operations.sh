@@ -50,7 +50,7 @@ get_terraform_path_version() {
 }
 
 # .what = a version as three numeric segments; absent segments read 0, a prerelease is cut
-_tf_version_triple() {
+get_terraform_version_triple() {
   local version="${1#v}"
   version="${version%%-*}"
   local major minor patch
@@ -58,11 +58,11 @@ _tf_version_triple() {
   echo "${major:-0} ${minor:-0} ${patch:-0}"
 }
 
-# .what = compare two versions; echoes -1, 0, or 1
-_tf_version_compare() {
+# .what = the order of two versions; echoes -1 (first is lower), 0 (equal), or 1 (higher)
+get_terraform_version_order() {
   local a b
-  read -ra a <<< "$(_tf_version_triple "$1")"
-  read -ra b <<< "$(_tf_version_triple "$2")"
+  read -ra a <<< "$(get_terraform_version_triple "$1")"
+  read -ra b <<< "$(get_terraform_version_triple "$2")"
   local i
   for i in 0 1 2; do
     (( 10#${a[i]} < 10#${b[i]} )) && { echo -1; return; }
@@ -74,7 +74,7 @@ _tf_version_compare() {
 # .what = the exclusive upper bound of a `~>` clause
 # .why  = `~> 1.7` admits up to 2.0; `~> 1.7.3` admits up to 1.8.0: the second-to-last
 #         segment the clause names is bumped, and those after it reset
-_tf_pessimistic_ceiling() {
+get_terraform_pessimistic_ceiling() {
   local bound="${1#v}"
   bound="${bound%%-*}"
   local segments
@@ -98,13 +98,13 @@ _tf_pessimistic_ceiling() {
 
 # .what = whether one clause (`>= 1.7`, `~> 1.7.3`, `1.7.5`) admits a version
 # .return = 0 admits · 1 refuses · 2 the clause is outside terraform's grammar
-_tf_clause_admits() {
+is_terraform_version_admitted_by_clause() {
   local version="$1" clause="$2"
   local pattern='^[[:space:]]*(~>|>=|<=|!=|=|>|<)?[[:space:]]*v?([0-9]+(\.[0-9]+){0,2}(-[0-9A-Za-z.]+)?)[[:space:]]*$'
   [[ "$clause" =~ $pattern ]] || return 2
   local op="${BASH_REMATCH[1]:-=}" bound="${BASH_REMATCH[2]}"
   local cmp
-  cmp="$(_tf_version_compare "$version" "$bound")"
+  cmp="$(get_terraform_version_order "$version" "$bound")"
   case "$op" in
     "=") [[ "$cmp" == 0 ]] ;;
     "!=") [[ "$cmp" != 0 ]] ;;
@@ -114,7 +114,7 @@ _tf_clause_admits() {
     "<=") [[ "$cmp" != 1 ]] ;;
     "~>")
       [[ "$cmp" != -1 ]] || return 1
-      [[ "$(_tf_version_compare "$version" "$(_tf_pessimistic_ceiling "$bound")")" == -1 ]]
+      [[ "$(get_terraform_version_order "$version" "$(get_terraform_pessimistic_ceiling "$bound")")" == -1 ]]
       ;;
   esac
 }
@@ -129,7 +129,7 @@ is_terraform_version_admitted() {
     IFS=',' read -ra clauses <<< "$constraint"
     for clause in "${clauses[@]}"; do
       verdict=0
-      _tf_clause_admits "$version" "$clause" || verdict=$?
+      is_terraform_version_admitted_by_clause "$version" "$clause" || verdict=$?
       (( verdict == 2 )) && return 2
       (( verdict == 1 )) && refused=true
     done
