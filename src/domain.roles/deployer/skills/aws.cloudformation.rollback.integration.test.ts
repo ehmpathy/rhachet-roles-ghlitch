@@ -50,8 +50,11 @@ const runRollback = (input: { args: string; cwd: string }) =>
  *         `run_sub_bucket_or_belay` exists to prevent, which a `toContain` cannot see.
  */
 const expectHeaderTreeClosed = (out: string): void => {
-  if (!out.includes('⛵ aws.cloudformation.rollback --stack')) return;
-  expect(out).toMatch(/\n {3}└─ /);
+  // the header must be there: a render that never opens its tree is itself the regression,
+  // so an absent header fails rather than pass with no assertion made
+  const headerAt = out.indexOf('⛵ aws.cloudformation.rollback --stack');
+  expect(headerAt).toBeGreaterThan(-1);
+  expect(out.slice(headerAt)).toMatch(/\n {3}└─ /);
 };
 
 describe('aws.cloudformation.rollback (contract renders)', () => {
