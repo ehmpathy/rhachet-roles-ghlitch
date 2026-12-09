@@ -85,6 +85,13 @@ if [[ "${1:-}" == "cloudformation" && "${2:-}" == "describe-stacks" && "${STUB_C
   exit 254
 fi
 
+# STUB_CFN_LIST_GARBLED=1 makes list-stacks exit 0 with a reply jq cannot read, so a
+# reader that took a jq fault as data would be caught
+if [[ "${1:-}" == "cloudformation" && "${2:-}" == "list-stacks" && "${STUB_CFN_LIST_GARBLED:-}" == "1" ]]; then
+  echo '{ "StackSummaries": [ '
+  exit 0
+fi
+
 if [[ "${1:-}" == "cloudformation" && "${2:-}" == "list-stacks" ]]; then
   # the real api answers summaries for live stacks AND removed ones (for 90 days)
   echo '{ "StackSummaries": ['

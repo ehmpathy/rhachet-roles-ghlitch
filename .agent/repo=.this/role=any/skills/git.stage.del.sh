@@ -60,6 +60,7 @@ for p in "${PATHS[@]}"; do
   abs="$(realpath -m "$p")"
   if [[ "$abs" != "$REPO_ROOT"* ]]; then
     echo "✋ ConstraintError: path outside repo: $p" >&2
+    echo "   fix: name a path inside $REPO_ROOT" >&2
     exit 2
   fi
 done

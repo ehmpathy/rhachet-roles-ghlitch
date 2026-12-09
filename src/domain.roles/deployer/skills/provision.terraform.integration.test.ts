@@ -82,8 +82,13 @@ const runTf = (input: { args: string; cwd: string }) =>
  *         asserted directly, on every render, rather than trusted to the snapshots alone.
  */
 const expectHeaderTreeClosed = (out: string): void => {
-  if (!out.includes('⛵ provision.terraform --env')) return; // no tree opened
-  expect(out).toMatch(/\n {3}└─ /);
+  // the header must be there: a render that never opens its tree is itself the regression
+  const headerAt = out.indexOf('⛵ provision.terraform --env');
+  expect(headerAt).toBeGreaterThan(-1);
+
+  // the header's own tree runs to the first blank line; its close must sit inside it
+  const tree = out.slice(headerAt).split('\n\n')[0];
+  expect(tree).toMatch(/\n {3}└─ /);
 };
 
 describe('provision.terraform (contract renders)', () => {
@@ -877,6 +882,10 @@ describe('provision.terraform (contract renders)', () => {
           '   ├─ terraform: 1.8.0 (admits < 1.9; >= 1.7, from main.tf, versions.tf)',
         );
       });
+
+      then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+        expect(scene.both.stdout).toMatchSnapshot();
+      });
     });
 
     when('[t1] PATH terraform 1.9.8 meets one pin and not the other', () => {
@@ -919,7 +928,25 @@ describe('provision.terraform (contract renders)', () => {
         envDirs: ['prep'],
         envFixture: 'tf.env.pinned',
       });
+      const versionGarbled = setupRepo({
+        slug: 'tf-pin-version-garbled',
+        envDirs: ['prep'],
+        envFixture: 'tf.env.pinned',
+      });
       return {
+        versionGarbled: runDeployerSkill(
+          {
+            skill: 'provision.terraform.sh',
+            args: 'plan --env prep',
+            cwd: versionGarbled,
+          },
+          {
+            env: {
+              PATH: genStubBinPath({ cwd: versionGarbled }),
+              STUB_TERRAFORM_VERSION_GARBLED: '1',
+            },
+          },
+        ),
         unreadable: runDeployerSkill(
           {
             skill: 'provision.terraform.sh',
@@ -985,5 +1012,34 @@ describe('provision.terraform (contract renders)', () => {
         expect(scene.versionFails.stdout).toMatchSnapshot();
       });
     });
+
+    when(
+      '[t2] the PATH terraform reports a version line it cannot parse',
+      () => {
+        then(
+          'it halts (exit 1) and names what it said, never reads as no terraform',
+          () => {
+            expect(scene.versionGarbled.exitCode).toBe(1);
+            expect(scene.versionGarbled.stderr).toContain(
+              'it said: tfwrap 0.4 (delegates to a pinned terraform)',
+            );
+            expect(scene.versionGarbled.stdout).not.toContain(
+              'no terraform on PATH',
+            );
+            expect(scene.versionGarbled.stdout).not.toContain(
+              'export credentials from',
+            );
+            expect(scene.versionGarbled.stdout).toContain(
+              '💥 MalfunctionError: the terraform on PATH failed to report its version (its error is above)',
+            );
+            expectHeaderTreeClosed(scene.versionGarbled.stdout);
+          },
+        );
+
+        then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+          expect(scene.versionGarbled.stdout).toMatchSnapshot();
+        });
+      },
+    );
   });
 });

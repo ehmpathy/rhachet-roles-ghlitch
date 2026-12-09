@@ -3,7 +3,7 @@ import { genTempDir, given, then, useBeforeAll, when } from 'test-fns';
 import { asEnvHermetic } from '@src/domain.roles/.test/runRoleSkill';
 
 import { spawnSync } from 'node:child_process';
-import { existsSync, writeFileSync } from 'node:fs';
+import { existsSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 /**
@@ -56,6 +56,13 @@ const runStageDel = (input: {
     stderr: result.stderr,
   };
 };
+
+/**
+ * .what = a stderr with the temp repo root replaced by `<repo>`
+ * .why  = git names the lock it could not take by its full path, new on every run
+ */
+const asStderrMasked = (input: { stderr: string; dir: string }): string =>
+  input.stderr.split(realpathSync(input.dir)).join('<repo>');
 
 /**
  * .what = a temp repo with one committed file and one file staged but never committed
@@ -131,6 +138,10 @@ describe('git.stage.del', () => {
           stderr: scene.result.stderr,
         }).toEqual({ exitCode: 0, stderr: '' });
       });
+
+      then('the stdout matches snapshot (visual vibecheck)', () => {
+        expect(scene.result.stdout).toMatchSnapshot();
+      });
     });
   });
 
@@ -160,6 +171,92 @@ describe('git.stage.del', () => {
 
       then('the stdout matches snapshot (visual vibecheck)', () => {
         expect(scene.result.stdout).toMatchSnapshot();
+      });
+    });
+  });
+
+  given('[case4] git cannot write the index', () => {
+    // a held index.lock is the shape another git process leaves: `git rm --cached` must
+    // write the index, so it fails, and the skill must say so loud with exit 1
+    const scene = useBeforeAll(async () => {
+      const dir = setupRepo({ slug: 'stage-del-untrack-locked' });
+      writeFileSync(join(dir, '.git', 'index.lock'), '');
+      return {
+        dir,
+        result: runStageDel({
+          args: ['--path', 'kept.txt', '--untrack'],
+          cwd: dir,
+        }),
+      };
+    });
+
+    when('[t0] --untrack runs', () => {
+      then('it is a malfunction (exit 1), named on stderr', () => {
+        expect(scene.result.exitCode).toBe(1);
+        expect(scene.result.stderr).toContain(
+          '💥 MalfunctionError: git rm --cached failed for: kept.txt',
+        );
+        expect(scene.result.stdout).toEqual('');
+      });
+
+      then('the stderr matches snapshot (visual vibecheck)', () => {
+        expect(
+          asStderrMasked({ stderr: scene.result.stderr, dir: scene.dir }),
+        ).toMatchSnapshot();
+      });
+    });
+  });
+
+  given('[case5] the call itself is malformed', () => {
+    const scene = useBeforeAll(async () => {
+      const dir = setupRepo({ slug: 'stage-del-constraints' });
+      return {
+        dir,
+        help: runStageDel({ args: ['--help'], cwd: dir }),
+        noPath: runStageDel({ args: ['--untrack'], cwd: dir }),
+        outside: runStageDel({
+          args: ['--path', '../outside.txt', '--untrack'],
+          cwd: dir,
+        }),
+        unknown: runStageDel({
+          args: ['--path', 'kept.txt', '--all'],
+          cwd: dir,
+        }),
+      };
+    });
+
+    when('[t0] --help is asked', () => {
+      then('it exits 0 and names both forms', () => {
+        expect(scene.help.exitCode).toBe(0);
+        expect(scene.help.stdout).toContain(
+          'rhx git.stage.del --path <path> [--path <path> ...] --untrack',
+        );
+        expect(scene.help.stdout).toMatchSnapshot();
+      });
+    });
+
+    when('[t1] no --path is given', () => {
+      then('it is a constraint (exit 2) that names the fix', () => {
+        expect(scene.noPath.exitCode).toBe(2);
+        expect(scene.noPath.stderr).toMatchSnapshot();
+      });
+    });
+
+    when('[t2] the path sits outside the repo', () => {
+      then('it is a constraint (exit 2), and the index is untouched', () => {
+        expect(scene.outside.exitCode).toBe(2);
+        expect(scene.outside.stdout).toEqual('');
+        expect(scene.outside.stderr).toContain('fix: name a path inside');
+        expect(
+          asStderrMasked({ stderr: scene.outside.stderr, dir: scene.dir }),
+        ).toMatchSnapshot();
+      });
+    });
+
+    when('[t3] an unknown arg is given', () => {
+      then('it is a constraint (exit 2) that names the help', () => {
+        expect(scene.unknown.exitCode).toBe(2);
+        expect(scene.unknown.stderr).toMatchSnapshot();
       });
     });
   });

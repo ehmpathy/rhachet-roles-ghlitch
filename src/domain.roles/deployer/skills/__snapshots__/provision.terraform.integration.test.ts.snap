@@ -370,6 +370,32 @@ exports[`provision.terraform (contract renders) given: [case10] a root whose pin
 "
 `;
 
+exports[`provision.terraform (contract renders) given: [case11] a root whose pin is split across two .tf files when: [t0] PATH terraform 1.8.0 meets both pins then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+⛵ provision.terraform --env prep plan
+   ├─ env: prep
+   ├─ cmd: terraform plan
+   ├─ dir: prep
+   ├─ terraform: 1.8.0 (admits < 1.9; >= 1.7, from main.tf, versions.tf)
+   ├─ export credentials from: stub-aws-profile
+   └─ run terraform...
+      ├─
+      │
+      │  Terraform used the selected providers to generate the plan below.
+      │
+      │  Plan: 0 to add, 0 to change, 0 to destroy.
+      │  terraform-argv: plan
+      │
+      └─
+
+🐈 smooth sailin!
+
+⛵ provision.terraform --env prep plan
+   └─ provisioned
+"
+`;
+
 exports[`provision.terraform (contract renders) given: [case11] a root whose pin is split across two .tf files when: [t1] PATH terraform 1.9.8 meets one pin and not the other then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
 "🐈 chartin course...
 
@@ -405,6 +431,22 @@ exports[`provision.terraform (contract renders) given: [case12] a read of the pi
 `;
 
 exports[`provision.terraform (contract renders) given: [case12] a read of the pin or the version faults when: [t1] the PATH terraform fails to report its version then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+⛵ provision.terraform --env prep plan
+   ├─ env: prep
+   ├─ cmd: terraform plan
+   ├─ dir: prep
+   └─ halted: terraform version failed
+
+🐈 wet paws...
+
+💥 MalfunctionError: the terraform on PATH failed to report its version (its error is above)
+   └─ fix: repair the terraform on PATH (try: terraform version), then retry
+"
+`;
+
+exports[`provision.terraform (contract renders) given: [case12] a read of the pin or the version faults when: [t2] the PATH terraform reports a version line it cannot parse then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
 "🐈 chartin course...
 
 ⛵ provision.terraform --env prep plan

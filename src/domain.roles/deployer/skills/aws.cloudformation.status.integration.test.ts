@@ -146,8 +146,8 @@ describe('aws.cloudformation.status (contract renders)', () => {
     });
 
     when('[t2] help arrives AFTER another flag', () => {
-      // the in-loop help arm, a separate copy of the text from the pre-loop one. two
-      // copies means they can drift, so clamp that they agree rather than trust it.
+      // help is read in the parse loop, so its position must not matter: rhx prepends
+      // --skill/--repo/--role, and a help that only fired as $1 would never fire there
       then('it still renders the same help and exits 0', () => {
         expect(scene.helpLate.exitCode).toBe(0);
         expect(scene.helpLate.stdout).toEqual(scene.bare.stdout);
@@ -889,6 +889,36 @@ describe('aws.cloudformation.status (contract renders)', () => {
             '   ├─ stack: svc-test-prep\n   │  └─ halted: aws error\n   └─ halted: at stack svc-test-prep\n',
           );
           expect(scene.stdout).not.toContain('stack: svc-test-dev');
+          expectHeaderTreeClosed({ out: scene.stdout });
+        });
+
+        then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+          expect(scene.stdout).toMatchSnapshot();
+        });
+      });
+    },
+  );
+
+  given(
+    '[case14] --env prep, and list-stacks answers a reply jq cannot read',
+    () => {
+      // a jq fault on the summaries must halt loud, never read as "stack known" or "not known"
+      const scene = useBeforeAll(async () =>
+        runStatusWithStubs({
+          args: '--env prep',
+          cwd: setupRepo({ slug: 'cfn-status-list-garbled' }),
+          env: { STUB_CFN_LIST_GARBLED: '1' },
+        }),
+      );
+
+      when('[t0] the known-stack read faults', () => {
+        then('it exits 1, the tree closed, and no stack is described', () => {
+          expect(scene.exitCode).toBe(1);
+          expect(scene.stdout).toContain('   └─ halted: aws reply unreadable');
+          expect(scene.stdout).toContain(
+            '💥 MalfunctionError: list-stacks returned a reply jq could not read',
+          );
+          expect(scene.stdout).not.toContain('stack: svc-test-');
           expectHeaderTreeClosed({ out: scene.stdout });
         });
 

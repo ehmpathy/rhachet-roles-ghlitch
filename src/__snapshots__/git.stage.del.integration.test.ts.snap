@@ -9,11 +9,64 @@ exports[`git.stage.del given: [case1] a committed path, untracked when: [t0] --u
 "
 `;
 
+exports[`git.stage.del given: [case2] a path git never tracked, untracked when: [t0] --untrack runs then: the stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 gotcha!
+
+🦺 git.stage.del --untrack
+   └─ untracked (the worktree copy stays)
+      ├─ loose.txt
+"
+`;
+
 exports[`git.stage.del given: [case3] a path staged by mistake, unstaged when: [t0] the default unstage runs then: the stdout matches snapshot (visual vibecheck) 1`] = `
 "🐈 gotcha!
 
 🦺 git.stage.del
    └─ unstaged
       ├─ staged.txt
+"
+`;
+
+exports[`git.stage.del given: [case4] git cannot write the index when: [t0] --untrack runs then: the stderr matches snapshot (visual vibecheck) 1`] = `
+"fatal: Unable to create '<repo>/.git/index.lock': File exists.
+
+Another git process seems to be running in this repository, e.g.
+an editor opened by 'git commit'. Please make sure all processes
+are terminated then try again. If it still fails, a git process
+may have crashed in this repository earlier:
+remove the file manually to continue.
+💥 MalfunctionError: git rm --cached failed for: kept.txt
+"
+`;
+
+exports[`git.stage.del given: [case5] the call itself is malformed when: [t0] --help is asked then: it exits 0 and names both forms 1`] = `
+"🐈 heres the deal...
+
+🦺 git.stage.del
+   ├─ usage
+   │  ├─ rhx git.stage.del --path <path> [--path <path> ...]
+   │  └─ rhx git.stage.del --path <path> [--path <path> ...] --untrack
+   └─ effect
+      ├─ default: unstage each path (the index returns to HEAD)
+      ├─ --untrack: drop each path from the tree at the next commit
+      └─ either way, the worktree file stays
+"
+`;
+
+exports[`git.stage.del given: [case5] the call itself is malformed when: [t1] no --path is given then: it is a constraint (exit 2) that names the fix 1`] = `
+"✋ ConstraintError: no --path supplied
+   fix: rhx git.stage.del --path <path>
+"
+`;
+
+exports[`git.stage.del given: [case5] the call itself is malformed when: [t2] the path sits outside the repo then: it is a constraint (exit 2), and the index is untouched 1`] = `
+"✋ ConstraintError: path outside repo: ../outside.txt
+   fix: name a path inside <repo>
+"
+`;
+
+exports[`git.stage.del given: [case5] the call itself is malformed when: [t3] an unknown arg is given then: it is a constraint (exit 2) that names the help 1`] = `
+"✋ ConstraintError: unknown arg '--all'
+   fix: rhx git.stage.del --help
 "
 `;

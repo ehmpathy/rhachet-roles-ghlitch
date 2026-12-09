@@ -104,8 +104,13 @@ const asStdoutMasked = (input: { stdout: string }): string =>
  *         cannot see an absent line, so the invariant is asserted directly.
  */
 const expectHeaderTreeClosed = (out: string): void => {
-  if (!out.includes('⛵ deploy --env')) return; // no tree opened
-  expect(out).toMatch(/\n {3}└─ /);
+  // the header must be there: a render that never opens its tree is itself the regression
+  const headerAt = out.indexOf('⛵ deploy --env');
+  expect(headerAt).toBeGreaterThan(-1);
+
+  // the header's own tree runs to the first blank line; its close must sit inside it
+  const tree = out.slice(headerAt).split('\n\n')[0];
+  expect(tree).toMatch(/\n {3}└─ /);
 };
 
 describe('deploy (contract renders)', () => {

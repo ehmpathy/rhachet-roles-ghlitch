@@ -36,6 +36,12 @@ if [[ "${1:-}" == "version" && "${STUB_TERRAFORM_VERSION_FAIL:-}" == "1" ]]; the
   echo "terraform: a shared library it needs is absent (libc.so.6: version not found)" >&2
   exit 127
 fi
+# STUB_TERRAFORM_VERSION_GARBLED=1 makes `version` succeed with a first line no terraform
+# prints (a shim or a fork), so a case can prove it halts rather than reads as no terraform
+if [[ "${1:-}" == "version" && "${STUB_TERRAFORM_VERSION_GARBLED:-}" == "1" ]]; then
+  echo "tfwrap 0.4 (delegates to a pinned terraform)"
+  exit 0
+fi
 if [[ "${1:-}" == "version" && -z "${2:-}" ]]; then
   echo "Terraform v${STUB_TERRAFORM_VERSION:-1.9.8}"
   echo "on linux_amd64"

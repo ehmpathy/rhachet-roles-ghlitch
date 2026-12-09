@@ -390,3 +390,18 @@ exports[`aws.cloudformation.status (contract renders) given: [case13] --env prep
    └─ hint: check your aws session, e.g. aws sso login
 "
 `;
+
+exports[`aws.cloudformation.status (contract renders) given: [case14] --env prep, and list-stacks answers a reply jq cannot read when: [t0] the known-stack read faults then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+⛵ aws.cloudformation.status --env prep
+   ├─ env: prep
+   ├─ eyes on target...
+   └─ halted: aws reply unreadable
+
+🐈 wet paws...
+
+💥 MalfunctionError: list-stacks returned a reply jq could not read
+   └─ hint: retry; if it persists, run aws cloudformation list-stacks by hand
+"
+`;

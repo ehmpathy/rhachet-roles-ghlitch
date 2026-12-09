@@ -69,12 +69,18 @@ get_all_terraform_root_constraint_files() {
 # .why  = the plain `terraform version` first line (`Terraform v1.9.8`) is printed by every
 #         terraform; `-json` is not — it arrived in 0.13, so a stale host older than that
 #         would read as absent. stderr is left visible: a terraform that errors says why
-# .return = 1 when terraform is on PATH but its `version` fails, so the caller halts
+# .return = 1 when terraform is on PATH but its `version` fails, or says no version this
+#           can read; either way the caller halts, since a present terraform never reads as none
 get_one_terraform_path_version() {
   command -v terraform >/dev/null || return 0
-  local said
+  local said found
   said="$(terraform version)" || return 1
-  echo "$said" | sed -nE 's/^Terraform v([0-9][^[:space:]]*).*/\1/p' | head -n 1
+  found="$(echo "$said" | sed -nE 's/^Terraform v([0-9][^[:space:]]*).*/\1/p' | head -n 1)"
+  if [[ -z "$found" ]]; then
+    echo "terraform version said no 'Terraform v<version>' line; it said: $(echo "$said" | head -n 1)" >&2
+    return 1
+  fi
+  echo "$found"
 }
 
 # .what = a version as three numeric segments; absent segments read 0, a prerelease is cut
