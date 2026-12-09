@@ -185,10 +185,20 @@ fi
 if [[ "$ENV" == "prod" ]]; then
   DEPLOY_CMD="deploy:prod"
 else
-  DEPLOY_CMD="$(jq -r '
+  # jq's parse error stays on stderr; the belay closes the tree and names the fix
+  if ! DEPLOY_CMD="$(jq -r '
     if (.scripts["deploy:prep"] // null) != null then "deploy:prep"
     elif (.scripts["deploy:dev"] // null) != null then "deploy:dev"
-    else "" end' "$GIT_ROOT/package.json")"
+    else "" end' "$GIT_ROOT/package.json")"; then
+    echo "   └─ blocked: no prep deploy command"
+    echo ""
+    echo "🐈 belay that..."
+    echo ""
+    echo "⛵ deploy"
+    echo "   ├─ package.json at the repo root is not valid json (the jq error is above)"
+    echo "   └─ fix: repair $GIT_ROOT/package.json, then retry"
+    exit 2
+  fi
   if [[ -z "$DEPLOY_CMD" ]]; then
     echo "   └─ blocked: no prep deploy command"
     echo ""

@@ -9,11 +9,12 @@
 #
 # operations:
 #   get_terraform_root_constraints <dir>               # each required_version, one per line
+#   get_terraform_root_constraint_files <dir>          # each .tf file that declares one
 #   get_terraform_path_version                         # the PATH terraform's version, or empty
 #   is_terraform_version_admitted <version> <c>...     # 0 admits · 1 refuses · 2 unreadable
 #
 # guarantee:
-#   - pure reads; no terraform run beyond `terraform version -json`
+#   - pure reads; no terraform run beyond `terraform version`
 #   - the grammar is terraform's: =, !=, >, >=, <, <=, ~>, a bare version, comma-joined
 #     clauses, and every declaration must hold
 ######################################################################

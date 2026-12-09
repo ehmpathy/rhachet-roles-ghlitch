@@ -266,9 +266,8 @@ render_stack() {
   local stack_reason
   stack_reason=$(echo "$stack_json" | jq -r '.Stacks[0].StackStatusReason // empty')
 
-  # `   status` used to head this block with no branch glyph at all — a line that is
-  # neither blank, nor a mascot, nor a header, nor a tree item, so it read as a second
-  # tree with no root. the fields are simply items of the ONE tree opened above.
+  # the fields are items of the ONE tree opened above, each with its branch glyph: a
+  # glyph-less line would read as a second tree with no root
   echo "${p}├─ status: $STACK_STATUS"
   if [[ -n "$stack_reason" ]]; then
     echo "${p}├─ reason: $stack_reason"
@@ -277,15 +276,14 @@ render_stack() {
   fi
 
   # the `└─` close of the tree, so its children sit 3 deeper — no gutter, because no
-  # item follows. `   failed events` was the second glyph-less stray line.
+  # item follows
   echo "${p}└─ failed events"
   local events_json failed_count
   events_json=$(aws cloudformation describe-stack-events "${events_args[@]}" --output json)
   failed_count=$(echo "$events_json" | jq '[.StackEvents[] | select(.ResourceStatus | contains("FAILED"))] | length')
 
   # the event list nests UNDER the `└─ failed events` item, so every depth here gains 3
-  # spaces. it used to render at the same 3-space depth as the tree's own items, which
-  # read as a flat list of peers rather than as the children of the item that opened it.
+  # spaces: the events read as children of that item, never as peers of the tree's items
   if [[ "$failed_count" == "0" ]]; then
     echo "${p}   └─ (none)"
     return
@@ -310,9 +308,7 @@ render_stack() {
 echo "🐈 chartin course..."
 echo ""
 # a `├─` continuation, never a `└─`: the credential step, the status block, and the event
-# list all still follow. this line used to close the tree on its first item, after which
-# every later block was printed under a tree that had already ended — and two of those
-# blocks (`   status`, `   failed events`) wore no branch glyph at all.
+# list all still follow, so a close here would print them under a tree already ended
 if [[ "$PREP_PROBE" == "true" ]]; then
   HEADER="⛵ aws.cloudformation.status --env prep"
   echo "$HEADER"
@@ -362,9 +358,8 @@ if [[ "$PREP_PROBE" == "false" ]]; then
   echo ""
   echo "🐈 smooth sailin!"
   echo ""
-  # a terminal mascot takes an artifact block, as every kin skill's does. this skill
-  # closed on the bare mascot, so the run ended with a cat and no verdict
-  # (rule.require.consistent-skill-contracts).
+  # a terminal mascot takes an artifact block, as every kin skill's does, so the run
+  # ends with a verdict (rule.require.consistent-skill-contracts)
   echo "⛵ aws.cloudformation.status --stack $STACK_NAME"
   echo "   └─ status: $STACK_STATUS"
   exit 0

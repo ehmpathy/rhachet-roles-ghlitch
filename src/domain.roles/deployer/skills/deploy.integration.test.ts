@@ -27,12 +27,13 @@ const setupRepo = (input: {
   nvmrc?: string;
   // which prep deploy command the repo's package.json declares; the prior practice's
   // `deploy:dev` by default, so the cases written before gap 5 keep their path.
-  // `absent` places no package.json at all
+  // `absent` places no package.json at all; `unparseable` places one that is not json
   declares?:
     | 'deploy-dev'
     | 'deploy-prep'
     | 'deploy-both'
     | 'deploy-none'
+    | 'unparseable'
     | 'absent';
 }): string =>
   genTempDir({
@@ -607,33 +608,21 @@ describe('deploy (contract renders)', () => {
           slug: 'deploy-cmd-absent',
           declares: 'absent',
         });
+        const unparseable = setupRepo({
+          slug: 'deploy-cmd-unparseable',
+          declares: 'unparseable',
+        });
         return {
           prep: runDeployWithStubs({ args: '--env prep', cwd: prep }),
           dev: runDeployWithStubs({ args: '--env prep', cwd: dev }),
           both: runDeployWithStubs({ args: '--env prep', cwd: both }),
           none: runDeployWithStubs({ args: '--env prep', cwd: none }),
           absent: runDeployWithStubs({ args: '--env prep', cwd: absent }),
+          unparseable: runDeployWithStubs({
+            args: '--env prep',
+            cwd: unparseable,
+          }),
         };
-      });
-
-      when('[t4] the repo holds no package.json at its root', () => {
-        // a raw jq "could not open file" under set -e would leave the tree open and name no fix
-        then(
-          'it belays (exit 2) before credentials, the tree closed, the fix named',
-          () => {
-            expect(scene.absent.exitCode).toBe(2);
-            expect(scene.absent.stdout).not.toContain(
-              'export credentials from',
-            );
-            expect(scene.absent.stdout).toContain(
-              '   └─ blocked: no prep deploy command',
-            );
-            expect(scene.absent.stdout).toContain(
-              'no package.json at the repo root',
-            );
-            expectHeaderTreeClosed(scene.absent.stdout);
-          },
-        );
       });
 
       when('[t0] the repo declares deploy:prep', () => {
@@ -688,6 +677,46 @@ describe('deploy (contract renders)', () => {
         then('the FULL stdout matches snapshot (visual vibecheck)', () => {
           expect(scene.none.stdout).toMatchSnapshot();
         });
+      });
+
+      when('[t4] the repo holds no package.json at its root', () => {
+        // a raw jq "could not open file" under set -e would leave the tree open and name no fix
+        then(
+          'it belays (exit 2) before credentials, the tree closed, the fix named',
+          () => {
+            expect(scene.absent.exitCode).toBe(2);
+            expect(scene.absent.stdout).not.toContain(
+              'export credentials from',
+            );
+            expect(scene.absent.stdout).toContain(
+              '   └─ blocked: no prep deploy command',
+            );
+            expect(scene.absent.stdout).toContain(
+              'no package.json at the repo root',
+            );
+            expectHeaderTreeClosed(scene.absent.stdout);
+          },
+        );
+      });
+
+      when('[t5] the repo holds a package.json that is not json', () => {
+        // jq's parse error exits 5 under set -e: no semantic code, the tree left open
+        then(
+          'it belays (exit 2) before credentials, the tree closed, the fix named',
+          () => {
+            expect(scene.unparseable.exitCode).toBe(2);
+            expect(scene.unparseable.stdout).not.toContain(
+              'export credentials from',
+            );
+            expect(scene.unparseable.stdout).toContain(
+              '   └─ blocked: no prep deploy command',
+            );
+            expect(scene.unparseable.stdout).toContain(
+              'package.json at the repo root is not valid json',
+            );
+            expectHeaderTreeClosed(scene.unparseable.stdout);
+          },
+        );
       });
     },
   );
