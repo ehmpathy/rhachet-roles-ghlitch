@@ -243,6 +243,11 @@ describe('aws.cloudformation.status (contract renders)', () => {
       return {
         byEnv: runStatus({ args: '--env prep', cwd: dir }),
         byStack: runStatus({ args: '--stack custom-stack', cwd: dir }),
+        byProdStack: runStatus({ args: '--stack svc-test-prod', cwd: dir }),
+        byStackWithEnv: runStatus({
+          args: '--stack custom-stack --env prod',
+          cwd: dir,
+        }),
       };
     });
 
@@ -281,6 +286,30 @@ describe('aws.cloudformation.status (contract renders)', () => {
           '⛵ aws.cloudformation.status --stack custom-stack',
         );
         expect(scene.byStack.stdout).toMatchSnapshot();
+      });
+    });
+
+    // a named stack is read with the keys of its own account: prep keys on a prod stack
+    // read it as absent and blame the name
+    when('[t2] --stack names a stack of one account', () => {
+      then('an unsuffixed stack reads with prep keys', () => {
+        expect(scene.byStack.stdout).toContain(
+          'absent AWS_PROFILE from keyrack for env=prep',
+        );
+      });
+
+      then('a -prod stack reads with prod keys', () => {
+        expect(scene.byProdStack.exitCode).toBe(1);
+        expect(scene.byProdStack.stdout).toContain(
+          'absent AWS_PROFILE from keyrack for env=prod',
+        );
+      });
+
+      then('--env beside --stack names the account', () => {
+        expect(scene.byStackWithEnv.exitCode).toBe(1);
+        expect(scene.byStackWithEnv.stdout).toContain(
+          'absent AWS_PROFILE from keyrack for env=prod',
+        );
       });
     });
   });

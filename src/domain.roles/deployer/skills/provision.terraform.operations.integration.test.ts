@@ -137,6 +137,27 @@ const TEST_CASES: {
     given: { version: '1.7.6', constraints: ['!= 1.7.5'] },
     expect: { admitted: true },
   },
+  // prerelease: terraform admits one only by a clause that names a prerelease of its core
+  {
+    description: '>= 1.8.0 refuses the prerelease 1.8.0-rc1',
+    given: { version: '1.8.0-rc1', constraints: ['>= 1.8.0'] },
+    expect: { admitted: false },
+  },
+  {
+    description: '>= 1.7 refuses the prerelease 1.9.0-beta1',
+    given: { version: '1.9.0-beta1', constraints: ['>= 1.7'] },
+    expect: { admitted: false },
+  },
+  {
+    description: '= 1.8.0-rc1 admits the prerelease it names',
+    given: { version: '1.8.0-rc1', constraints: ['= 1.8.0-rc1'] },
+    expect: { admitted: true },
+  },
+  {
+    description: '= 1.8.0-rc1 refuses another prerelease of its core',
+    given: { version: '1.8.0-rc2', constraints: ['= 1.8.0-rc1'] },
+    expect: { admitted: false },
+  },
   // ~>
   {
     description: '~> 1 (one segment) admits any later 1.x',
@@ -198,11 +219,6 @@ const TEST_CASES: {
   {
     description: 'a v-prefixed host version reads the same',
     given: { version: 'v1.9.8', constraints: ['>= 1.7'] },
-    expect: { admitted: true },
-  },
-  {
-    description: 'a prerelease host version compares on its release triple',
-    given: { version: '1.8.0-beta1', constraints: ['>= 1.7'] },
     expect: { admitted: true },
   },
 ];
@@ -321,6 +337,34 @@ describe('get_all_terraform_root_constraints', () => {
           stdout: result.stdout,
           exitCode: result.exitCode,
         }).toEqual({ stdout: 'main.tf\nversions.tf\n', exitCode: 0 });
+      });
+    });
+  });
+
+  given('[case2] a pin declared on one line, beside commented-out pins', () => {
+    // `terraform { required_version = "…" }` on one line is valid hcl; a read anchored at
+    // the line start would miss it and run the root as if unpinned. a commented line is no pin
+    when('[t0] the root is read', () => {
+      then('it returns the one-line pin, and no commented pin', () => {
+        const result = runOperation({
+          operation: 'get_all_terraform_root_constraints',
+          args: [`dir=${join(__dirname, '.test/assets/tf.env.oneline')}`],
+        });
+        expect({
+          stdout: result.stdout,
+          exitCode: result.exitCode,
+        }).toEqual({ stdout: '>= 1.7\n', exitCode: 0 });
+      });
+
+      then('it names the file that declares it', () => {
+        const result = runOperation({
+          operation: 'get_all_terraform_root_constraint_files',
+          args: [`dir=${join(__dirname, '.test/assets/tf.env.oneline')}`],
+        });
+        expect({
+          stdout: result.stdout,
+          exitCode: result.exitCode,
+        }).toEqual({ stdout: 'versions.tf\n', exitCode: 0 });
       });
     });
   });

@@ -28,6 +28,8 @@ if [[ "${1:-}" == "run" ]]; then
     start:testdb) echo "docker compose: container ghlitch-testdb is healthy" ;;
   esac
   echo "npm-run: ${2:-}"
+  # STUB_NPM_ECHO_CWD=1 names the dir the command ran in, so a case can prove where it ran
+  if [[ "${STUB_NPM_ECHO_CWD:-}" == "1" ]]; then echo "npm-cwd: $PWD"; fi
 
   # STUB_NPM_FAIL_ONCE_AT names a marker path. while it is absent, this command fails and
   # the marker is laid down; the NEXT call succeeds. that is what makes a skill's

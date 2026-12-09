@@ -36,6 +36,20 @@ if [[ "${1:-}" == "version" && "${STUB_TERRAFORM_VERSION_FAIL:-}" == "1" ]]; the
   echo "terraform: a shared library it needs is absent (libc.so.6: version not found)" >&2
   exit 127
 fi
+# STUB_TERRAFORM_AS_TFENV=1 makes `version` answer as a tfenv shim does: the first
+# `.terraform-version` found upward of the cwd names the terraform, so a case can prove the
+# verb probes from the dir terraform runs in
+if [[ "${1:-}" == "version" && -z "${2:-}" && "${STUB_TERRAFORM_AS_TFENV:-}" == "1" ]]; then
+  dir="$PWD"
+  while [[ -n "$dir" && "$dir" != "/" ]]; do
+    if [[ -f "$dir/.terraform-version" ]]; then
+      echo "Terraform v$(tr -d '[:space:]' < "$dir/.terraform-version")"
+      echo "on linux_amd64"
+      exit 0
+    fi
+    dir="$(dirname "$dir")"
+  done
+fi
 # STUB_TERRAFORM_VERSION_GARBLED=1 makes `version` succeed with a first line no terraform
 # prints (a shim or a fork), so a case can prove it halts rather than reads as no terraform
 if [[ "${1:-}" == "version" && "${STUB_TERRAFORM_VERSION_GARBLED:-}" == "1" ]]; then

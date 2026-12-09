@@ -461,3 +461,21 @@ exports[`provision.terraform (contract renders) given: [case12] a read of the pi
    └─ fix: repair the terraform on PATH (try: terraform version), then retry
 "
 `;
+
+exports[`provision.terraform (contract renders) given: [case13] a tfenv host whose env dir holds a stale .terraform-version when: [t0] the env dir pins tfenv to 0.14.11 then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+⛵ provision.terraform --env prep plan
+   ├─ env: prep
+   ├─ cmd: terraform plan
+   ├─ dir: prep
+   └─ blocked: terraform not admitted by the root's pin
+
+🐈 belay that...
+
+✋ ConstraintError: terraform 0.14.11 on PATH does not admit the root's required_version >= 1.7
+   ├─ pin: >= 1.7 (provision/aws/environments/prep/versions.tf)
+   ├─ found: 0.14.11 (terraform on PATH)
+   └─ fix: put a terraform that admits >= 1.7 on the PATH (tfenv: check for a stale .terraform-version, then tfenv install)
+"
+`;

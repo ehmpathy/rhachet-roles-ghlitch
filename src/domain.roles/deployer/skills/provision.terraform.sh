@@ -331,7 +331,10 @@ if [[ ${#TF_PIN_ARGS[@]} -gt 0 ]]; then
   TF_PIN_LABEL="$(as_terraform_pin_label "${TF_PIN_ARGS[@]}")"
   TF_PIN_FILES_LABEL="$(as_terraform_pin_files_label "${TF_FILE_ARGS[@]}")"
   TF_PIN_PATHS_LABEL="$(as_terraform_pin_paths_label env_dir="$ENV_DIR" "${TF_FILE_ARGS[@]}")"
-  TF_FOUND="$(get_one_terraform_path_version)" || halt_terraform_read \
+  # probed from the root dir terraform will run in: a version manager shim (tfenv) picks its
+  # terraform from a `.terraform-version` found upward of the cwd, so a probe from elsewhere
+  # would judge a terraform other than the one that runs
+  TF_FOUND="$(cd "$ROOT_DIR" && get_one_terraform_path_version)" || halt_terraform_read \
     reason='terraform version failed' \
     error='the terraform on PATH failed to report its version (its error is above)' \
     fix='repair the terraform on PATH (try: terraform version), then retry'

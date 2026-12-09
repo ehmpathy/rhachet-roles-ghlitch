@@ -561,3 +561,18 @@ exports[`deploy (contract renders) given: [case10] an alias .nvmrc (\`lts/*\`) i
    └─ fix: install fnm, or put node lts/* on the PATH
 "
 `;
+
+exports[`deploy (contract renders) given: [case11] an .nvmrc that holds only whitespace when: [t0] the deploy reads it then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+⛵ deploy --env prep
+   ├─ env: prep
+   ├─ command: deploy:dev (declared in package.json)
+   └─ blocked: empty .nvmrc
+
+🐈 belay that...
+
+✋ ConstraintError: the repo's .nvmrc declares no node
+   └─ fix: write one node version into .nvmrc (e.g. 18.20.4), or delete it to build on the host node
+"
+`;

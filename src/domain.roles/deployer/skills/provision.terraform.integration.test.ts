@@ -47,7 +47,8 @@ const setupRepo = (input: {
     | 'tf.env.pinned'
     | 'tf.env.ceiling'
     | 'tf.env.unreadable'
-    | 'tf.env.split';
+    | 'tf.env.split'
+    | 'tf.env.stale-tfenv';
 }): string =>
   genTempDir({
     slug: input.slug,
@@ -1046,4 +1047,53 @@ describe('provision.terraform (contract renders)', () => {
       },
     );
   });
+
+  given(
+    '[case13] a tfenv host whose env dir holds a stale .terraform-version',
+    () => {
+      // a tfenv shim picks its terraform from the `.terraform-version` found upward of the
+      // cwd. terraform runs inside the env dir, so the probe must run there too; a probe from
+      // the repo root would judge the shim's default and admit a terraform that never runs
+      const scene = useBeforeAll(async () => {
+        const dir = setupRepo({
+          slug: 'tf-pin-stale-tfenv',
+          envDirs: ['prep'],
+          envFixture: 'tf.env.stale-tfenv',
+        });
+        return runDeployerSkill(
+          {
+            skill: 'provision.terraform.sh',
+            args: 'plan --env prep',
+            cwd: dir,
+          },
+          {
+            env: {
+              PATH: genStubBinPath({ cwd: dir }),
+              STUB_TERRAFORM_AS_TFENV: '1',
+              STUB_TERRAFORM_VERSION: '1.9.8',
+            },
+          },
+        );
+      });
+
+      when('[t0] the env dir pins tfenv to 0.14.11', () => {
+        then(
+          'it judges the 0.14.11 that would run, and refuses (exit 2)',
+          () => {
+            expect(scene.exitCode).toBe(2);
+            expect(scene.stdout).toContain(
+              "✋ ConstraintError: terraform 0.14.11 on PATH does not admit the root's required_version >= 1.7",
+            );
+            expect(scene.stdout).not.toContain('terraform-argv:');
+            expect(scene.stdout).not.toContain('export credentials from');
+            expectHeaderTreeClosed(scene.stdout);
+          },
+        );
+
+        then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+          expect(scene.stdout).toMatchSnapshot();
+        });
+      });
+    },
+  );
 });

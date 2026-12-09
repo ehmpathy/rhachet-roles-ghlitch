@@ -130,7 +130,19 @@ PREP_CANDIDATES=()
 STACK_NAME=""
 if [[ -n "$STACK" ]]; then
   STACK_NAME="$STACK"
+  # a named stack is read with the keys of its own account: --env when passed, else the
+  # `-prod` suffix. prep keys on a prod stack would read it as absent, and blame the name
   KEYRACK_ENV="prep"
+  if [[ "$STACK" == *-prod ]]; then KEYRACK_ENV="prod"; fi
+  if [[ -n "$ENV" && "$ENV" != "prep" && "$ENV" != "prod" ]]; then
+    echo "🐈 belay that..."
+    echo ""
+    echo "⛵ aws.cloudformation.status"
+    echo "   ├─ invalid env: $ENV"
+    echo "   └─ must be: prep or prod"
+    exit 2
+  fi
+  if [[ -n "$ENV" ]]; then KEYRACK_ENV="$ENV"; fi
 elif [[ -n "$ENV" ]]; then
   case "$ENV" in
     prep)
@@ -268,6 +280,21 @@ as_list_label() {
   done
   local IFS=','
   echo "${items[*]}" | sed 's/,/, /g'
+}
+
+# .what = several names as one `or`-joined label (`a or b`)
+# .why  = a halt that found none of the prep stages names each it looked for
+# reads named args: item=<a name, repeatable>
+as_either_label() {
+  local items=() arg
+  for arg in "$@"; do
+    case "$arg" in
+      item=*) items+=("${arg#item=}") ;;
+    esac
+  done
+  local label="${items[0]:-}" i
+  for (( i = 1; i < ${#items[@]}; i++ )); do label="$label or ${items[i]}"; done
+  echo "$label"
 }
 
 # .what = a stack count with its noun in the right number (`1 stack`, `2 stacks`)
@@ -471,7 +498,7 @@ render_stack_view() {
 #         read halts here, inside the capture, so it never reads as "known" or "not known"
 # reads named args: summaries=<the list-stacks json>, then one candidate=<name> per stage
 get_all_known_prep_stacks() {
-  local summaries='' arg rc
+  local summaries='' arg rc name
   local candidates=()
   for arg in "$@"; do
     case "$arg" in
@@ -577,15 +604,23 @@ SUMMARIES="$(get_all_stack_summaries)" || halt_open_tree reason='aws error' \
   error='list-stacks failed (the aws error is above)' \
   item='hint: check your aws session, e.g. aws sso login'
 # a fault halts inside the read: its capture holds the halt, printed as is
-KNOWN_TEXT="$(get_all_known_prep_stacks summaries="$SUMMARIES" \
-  candidate="${PREP_CANDIDATES[0]}" candidate="${PREP_CANDIDATES[1]}")" || { echo "$KNOWN_TEXT"; exit 1; }
+CANDIDATE_ARGS=()
+CANDIDATE_ITEMS=()
+for CANDIDATE in "${PREP_CANDIDATES[@]}"; do
+  CANDIDATE_ARGS+=("candidate=$CANDIDATE")
+  CANDIDATE_ITEMS+=("item=$CANDIDATE")
+done
+KNOWN_TEXT="$(get_all_known_prep_stacks summaries="$SUMMARIES" "${CANDIDATE_ARGS[@]}")" || { echo "$KNOWN_TEXT"; exit 1; }
+# a read loop, not mapfile: mapfile is absent from the bash 3.2 a macos host ships
 KNOWN=()
-if [[ -n "$KNOWN_TEXT" ]]; then mapfile -t KNOWN <<< "$KNOWN_TEXT"; fi
+while IFS= read -r KNOWN_NAME; do
+  if [[ -n "$KNOWN_NAME" ]]; then KNOWN+=("$KNOWN_NAME"); fi
+done <<< "$KNOWN_TEXT"
 
 # neither prep stage is known: name both, never guess one
 if [[ ${#KNOWN[@]} -eq 0 ]]; then
   halt_open_tree reason='no prep stack known' \
-    error="no live stack and no removed stack named ${PREP_CANDIDATES[0]} or ${PREP_CANDIDATES[1]}" \
+    error="no live stack and no removed stack named $(as_either_label "${CANDIDATE_ITEMS[@]}")" \
     item='hint: check --env, or name the stack with --stack <name>'
 fi
 

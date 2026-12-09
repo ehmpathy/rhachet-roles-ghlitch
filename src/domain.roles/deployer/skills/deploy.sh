@@ -326,6 +326,13 @@ if [[ -f "$GIT_ROOT/.nvmrc" ]]; then
     error="could not read $GIT_ROOT/.nvmrc (the error is above)" \
     fix="repair the read access of $GIT_ROOT/.nvmrc, then retry"
 
+  # an empty .nvmrc declares no node; never hand fnm an empty version
+  if [[ -z "$NODE_WANT" ]]; then
+    belay_deploy close='empty .nvmrc' \
+      error="the repo's .nvmrc declares no node" \
+      fix="write one node version into .nvmrc (e.g. 18.20.4), or delete it to build on the host node"
+  fi
+
   # no node on PATH reads as an empty host; a node that is present but fails is a fault
   NODE_HOST=""
   if command -v node >/dev/null; then
@@ -334,10 +341,13 @@ if [[ -f "$GIT_ROOT/.nvmrc" ]]; then
       fix='repair the node on PATH (try: node --version), then retry'
   fi
 
-  if is_node_declared_by_host want="$NODE_WANT" host="$NODE_HOST"; then
+  NODE_HOST_FITS="false"
+  if is_node_declared_by_host want="$NODE_WANT" host="$NODE_HOST"; then NODE_HOST_FITS="true"; fi
+
+  if [[ "$NODE_HOST_FITS" == "true" ]]; then
     echo "   ├─ node: $NODE_WANT (from .nvmrc; host matches)"
   fi
-  if ! is_node_declared_by_host want="$NODE_WANT" host="$NODE_HOST"; then
+  if [[ "$NODE_HOST_FITS" != "true" ]]; then
     NODE_HOST_LABEL="${NODE_HOST:-no node}"
 
     # a drift with no fnm cannot be served; name both versions and the fix
@@ -414,6 +424,9 @@ echo "   ├─ access: $ACCESS"
 # `|| exit $?` is mandatory: the child runs in a pipe, so a bare call would not trip
 # set -e and a failed deploy would read as a success.
 echo "   └─ eyes on target..."
+# the command runs at the git root, where package.json and the .nvmrc above were read,
+# so a call from a subdirectory deploys the same repo
+cd "$GIT_ROOT"
 # `${NODE_RUNNER[@]+...}` expands to naught when no fnm prefix is owed, safe under set -u
 run_sub_bucket "      " ${NODE_RUNNER[@]+"${NODE_RUNNER[@]}"} npm run "$DEPLOY_CMD" || exit $?
 

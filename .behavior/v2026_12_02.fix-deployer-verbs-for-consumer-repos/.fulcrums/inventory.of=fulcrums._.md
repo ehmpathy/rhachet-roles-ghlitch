@@ -15,3 +15,7 @@
 | F11-test-fixture-builders-keep-optional-inputs | test fixture builders keep their optional inputs | clean | disputed | 80% |
 | F12-cloudformation-status-proved-against-a-stub | cloudformation status is proved against a stub; real-AWS proof rides the prep deploy | dirty | disputed | 70% |
 | F13-terraform-pin-arg-loops-stay-inline | the terraform pin-arg read loops stay inline (bash 3.2 has no mapfile) | clean | disputed | 75% |
+| F14-deployer-operations-stay-per-skill-this-round | the deployer belay, credential, and read operations stay per skill this round | clean | disputed | 75% |
+| F15-nvmrc-honored-by-deploy-alone | the `.nvmrc` node is honored by `deploy` alone this round | clean | disputed | 80% |
+| F16-git-stage-del-and-practs-bump-ride-this-branch | the `git.stage.del` repair and the practs bump ride this branch | clean | disputed | 70% |
+| F17-status-exit-grades-the-read-not-the-stack | status exit code grades the read, not the stack | clean | disputed | 85% |

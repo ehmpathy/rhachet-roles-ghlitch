@@ -5,7 +5,7 @@ import {
   PATH_WITHOUT_RHX,
 } from '@src/domain.roles/.test/runRoleSkill';
 
-import { rmSync } from 'node:fs';
+import { mkdirSync, realpathSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   DEPLOYER_FIXTURE,
@@ -973,6 +973,66 @@ describe('deploy (contract renders)', () => {
 
       then('the FULL stdout matches snapshot (visual vibecheck)', () => {
         expect(scene.sansFnm.stdout).toMatchSnapshot();
+      });
+    });
+  });
+
+  given('[case12] the deploy is called from a subdirectory of the repo', () => {
+    // package.json and .nvmrc are read at the git root, so the command must run there too
+    const scene = useBeforeAll(async () => {
+      const dir = setupRepo({ slug: 'deploy-from-subdir' });
+      const subdir = join(dir, 'src', 'deep');
+      mkdirSync(subdir, { recursive: true });
+      return {
+        root: realpathSync(dir),
+        result: runDeployWithStubs({
+          args: '--env prep',
+          cwd: subdir,
+          env: { STUB_NPM_ECHO_CWD: '1' },
+        }),
+      };
+    });
+
+    when('[t0] --env prep is run from src/deep', () => {
+      then('the deploy command runs at the git root', () => {
+        expect(scene.result.exitCode).toBe(0);
+        // the whole line: the subdir path starts with the root path, so a prefix proves naught
+        expect(scene.result.stdout).toContain(`npm-cwd: ${scene.root}\n`);
+      });
+    });
+  });
+
+  given('[case11] an .nvmrc that holds only whitespace', () => {
+    // an empty declaration names no node: fnm must never receive an empty version
+    const scene = useBeforeAll(async () => {
+      const dir = setupRepo({ slug: 'deploy-node-empty', nvmrc: 'empty' });
+      return runDeployWithStubs({
+        args: '--env prep',
+        cwd: dir,
+        env: { STUB_NODE_VERSION: 'v22.11.0' },
+      });
+    });
+
+    when('[t0] the deploy reads it', () => {
+      then(
+        'it belays (exit 2) and names the fix, before any credential read',
+        () => {
+          expect(scene.exitCode).toBe(2);
+          expect(scene.stdout).toContain('.nvmrc declares no node');
+          expect(scene.stdout).toContain(
+            'write one node version into .nvmrc (e.g. 18.20.4), or delete it',
+          );
+          expect(scene.stdout).not.toContain('fnm-exec:');
+          expect(scene.stdout).not.toContain('export credentials from');
+        },
+      );
+
+      then('the open tree is closed before the belay', () => {
+        expectHeaderTreeClosed(scene.stdout);
+      });
+
+      then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+        expect(scene.stdout).toMatchSnapshot();
       });
     });
   });

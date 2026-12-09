@@ -42,7 +42,9 @@ get_all_terraform_root_constraints() {
   for tf in "$dir"/*.tf; do
     # skip only the unmatched glob; a broken link or odd entry is read, so it faults loud
     [[ -e "$tf" || -L "$tf" ]] || continue
-    sed -nE 's/^[[:space:]]*required_version[[:space:]]*=[[:space:]]*"([^"]*)".*/\1/p' "$tf" || return 1
+    # the pin may open its line or follow a `{` on one (`terraform { required_version = … }`);
+    # a line whose text before it holds `#` or `/` is a comment, so it is no pin
+    sed -nE 's/^([^#/]*[{[:space:]])?required_version[[:space:]]*=[[:space:]]*"([^"]*)".*/\2/p' "$tf" || return 1
   done
 }
 
@@ -60,7 +62,8 @@ get_all_terraform_root_constraint_files() {
     # skip only the unmatched glob; a broken link or odd entry is read, so it faults loud
     [[ -e "$tf" || -L "$tf" ]] || continue
     found=0
-    grep -qE '^[[:space:]]*required_version[[:space:]]*=' "$tf" || found=$?
+    # the same line shape the pin read accepts, so the two never disagree on a file
+    grep -qE '^([^#/]*[{[:space:]])?required_version[[:space:]]*=' "$tf" || found=$?
     (( found == 2 )) && return 1
     (( found == 0 )) && basename "$tf"
   done
@@ -169,6 +172,17 @@ is_terraform_version_admitted_by_clause() {
   local pattern='^[[:space:]]*(~>|>=|<=|!=|=|>|<)?[[:space:]]*v?([0-9]+(\.[0-9]+){0,2}(-[0-9A-Za-z.]+)?)[[:space:]]*$'
   [[ "$clause" =~ $pattern ]] || return 2
   local op="${BASH_REMATCH[1]:-=}" bound="${BASH_REMATCH[2]}"
+
+  # terraform's own rule: a prerelease host is admitted only by a clause that names a
+  # prerelease of the same core, so `>= 1.8.0` refuses 1.8.0-rc1 and `= 1.8.0-rc1` admits it
+  local version_bare="${version#v}"
+  if [[ "$version_bare" == *-* ]]; then
+    [[ "$bound" == *-* ]] || return 1
+    [[ "$(get_one_terraform_version_order left="$version" right="$bound")" == 0 ]] || return 1
+    if [[ "$op" == "=" ]]; then [[ "$version_bare" == "$bound" ]]; return; fi
+    if [[ "$op" == "!=" ]]; then [[ "$version_bare" != "$bound" ]]; return; fi
+  fi
+
   local cmp
   cmp="$(get_one_terraform_version_order left="$version" right="$bound")"
   case "$op" in
