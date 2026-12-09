@@ -538,6 +538,7 @@ describe('provision.terraform (contract renders)', () => {
     });
 
     when('[t1] the root declares no required_version', () => {
+      // the same run as [t0]: this root holds no pin, so [t0]'s snapshot is this render
       then('no pin line renders and terraform is asked no version', () => {
         expect(scene.result.stdout).not.toContain('├─ terraform:');
         expect(scene.result.stdout).toContain('terraform-argv: plan');

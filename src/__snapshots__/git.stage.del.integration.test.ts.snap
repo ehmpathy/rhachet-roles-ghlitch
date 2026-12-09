@@ -1,0 +1,19 @@
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+
+exports[`git.stage.del given: [case1] a committed path, untracked when: [t0] --untrack runs then: the stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 gotcha!
+
+🦺 git.stage.del --untrack
+   └─ untracked (the worktree copy stays)
+      ├─ kept.txt
+"
+`;
+
+exports[`git.stage.del given: [case3] a path staged by mistake, unstaged when: [t0] the default unstage runs then: the stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 gotcha!
+
+🦺 git.stage.del
+   └─ unstaged
+      ├─ staged.txt
+"
+`;
