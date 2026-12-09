@@ -1,3 +1,5 @@
+import { rmSync } from 'node:fs';
+import { join } from 'node:path';
 import { genTempDir, given, then, useBeforeAll, when } from 'test-fns';
 
 import {
@@ -19,7 +21,11 @@ import {
  *         the header split this branch applied could have broken any of them unseen.
  */
 
-const setupRepo = (input: { slug: string }): string =>
+const setupRepo = (input: {
+  slug: string;
+  // the `.nvmrc` fixture to place at the repo root, by its asset suffix; absent → none
+  nvmrc?: string;
+}): string =>
   genTempDir({
     slug: input.slug,
     git: true,
@@ -27,8 +33,32 @@ const setupRepo = (input: { slug: string }): string =>
       { at: 'node_modules', to: 'node_modules' },
       { at: '.agent/keyrack.yml', to: `${DEPLOYER_FIXTURE}/keyrack.yml` },
       { at: 'package.json', to: `${DEPLOYER_FIXTURE}/package.json` },
+      ...(input.nvmrc
+        ? [{ at: '.nvmrc', to: `${DEPLOYER_FIXTURE}/nvmrc.${input.nvmrc}` }]
+        : []),
     ],
   });
+
+/**
+ * .what = run deploy past the credential read, with the stub bin first on PATH
+ * .why  = the node choice only matters once a deploy command runs, so each node case
+ *         must reach the payload. `withoutFnm` drops the fnm stub from the staged bin, the
+ *         one host shape where a drift cannot be served (rule.require.hermetic-tests:
+ *         the host's own fnm never leaks in, present or absent).
+ */
+const runDeployWithStubs = (input: {
+  args: string;
+  cwd: string;
+  env?: Record<string, string>;
+  withoutFnm?: boolean;
+}) => {
+  const path = genStubBinPath({ cwd: input.cwd });
+  if (input.withoutFnm) rmSync(join(input.cwd, '.stub.bin', 'fnm'));
+  return runDeployerSkill(
+    { skill: 'deploy.sh', args: input.args, cwd: input.cwd },
+    { env: { PATH: path, ...(input.env ?? {}) } },
+  );
+};
 
 const runDeploy = (input: { args: string; cwd: string }) =>
   runDeployerSkill(
@@ -384,6 +414,189 @@ describe('deploy (contract renders)', () => {
 
       then('the FULL stdout matches snapshot (visual vibecheck)', () => {
         expect(scene.prod.stdout).toMatchSnapshot();
+      });
+    });
+
+    when('[t2] the repo declares no .nvmrc', () => {
+      then('no node line renders and no fnm runs, as before', () => {
+        expect(scene.prep.stdout).not.toContain('node:');
+        expect(scene.prep.stdout).not.toContain('fnm-exec:');
+      });
+    });
+  });
+
+  given('[case7] a repo whose .nvmrc declares v22.21.0', () => {
+    // the deploy must build on the node the repo declares, never the host's. a repo pinned
+    // to one major and built on another dies deep in the build with no fix named (next 12
+    // on node 22: `error:0308010C:digital envelope routines::unsupported`).
+    const scene = useBeforeAll(async () => {
+      const drift = setupRepo({ slug: 'deploy-node-drift', nvmrc: 'v22.21.0' });
+      const noFnm = setupRepo({ slug: 'deploy-node-nofnm', nvmrc: 'v22.21.0' });
+      const match = setupRepo({ slug: 'deploy-node-match', nvmrc: 'v22.21.0' });
+      const offline = setupRepo({
+        slug: 'deploy-node-offline',
+        nvmrc: 'v22.21.0',
+      });
+      const prod = setupRepo({ slug: 'deploy-node-prod', nvmrc: 'v22.21.0' });
+      runDeployerSkill({
+        skill: 'deploy.uses.sh',
+        args: 'allow --env prod',
+        cwd: prod,
+      });
+      const hostDrift = { STUB_NODE_VERSION: 'v22.11.0' };
+      return {
+        drift: runDeployWithStubs({
+          args: '--env prep',
+          cwd: drift,
+          env: hostDrift,
+        }),
+        noFnm: runDeployWithStubs({
+          args: '--env prep',
+          cwd: noFnm,
+          env: hostDrift,
+          withoutFnm: true,
+        }),
+        match: runDeployWithStubs({
+          args: '--env prep',
+          cwd: match,
+          env: { STUB_NODE_VERSION: 'v22.21.0' },
+        }),
+        offline: runDeployWithStubs({
+          args: '--env prep',
+          cwd: offline,
+          env: { ...hostDrift, STUB_FNM_INSTALL_FAIL: '1' },
+        }),
+        prod: runDeployWithStubs({
+          args: '--env prod',
+          cwd: prod,
+          env: hostDrift,
+        }),
+      };
+    });
+
+    when('[t0] the host node is v22.11.0 and fnm is on PATH', () => {
+      then('it exits 0', () => {
+        expect({
+          exitCode: scene.drift.exitCode,
+          stderr: scene.drift.stderr,
+        }).toEqual({ exitCode: 0, stderr: '' });
+      });
+
+      then('the deploy command runs via fnm at v22.21.0', () => {
+        expect(scene.drift.stdout).toContain('fnm-exec: node v22.21.0');
+        expect(scene.drift.stdout).toContain('npm-run: deploy:');
+      });
+
+      then('stdout names the declared node, its source, and the host node', () => {
+        expect(scene.drift.stdout).toContain(
+          '   ├─ node: v22.21.0 (from .nvmrc; host has v22.11.0, run via fnm)',
+        );
+      });
+
+      then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+        expect(scene.drift.stdout).toMatchSnapshot();
+      });
+    });
+
+    when('[t2] the host node is v22.11.0 and fnm is absent', () => {
+      then('it is a constraint error (exit 2)', () => {
+        expect(scene.noFnm.exitCode).toBe(2);
+      });
+
+      then('it stops before any credential or build', () => {
+        expect(scene.noFnm.stdout).not.toContain('export credentials from');
+        expect(scene.noFnm.stdout).not.toContain('npm-run:');
+      });
+
+      then('stdout names both versions and the fix', () => {
+        expect(scene.noFnm.stdout).toContain(
+          'the build must run on node v22.21.0 (.nvmrc); the host has v22.11.0',
+        );
+        expect(scene.noFnm.stdout).toContain(
+          'fix: install fnm, or put node v22.21.0 on the PATH',
+        );
+        expectHeaderTreeClosed(scene.noFnm.stdout);
+      });
+
+      then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+        expect(scene.noFnm.stdout).toMatchSnapshot();
+      });
+    });
+
+    when('[t3] the host node is v22.21.0', () => {
+      then('the deploy command runs direct, no fnm', () => {
+        expect(scene.match.exitCode).toBe(0);
+        expect(scene.match.stdout).toContain(
+          '   ├─ node: v22.21.0 (from .nvmrc; host matches)',
+        );
+        expect(scene.match.stdout).not.toContain('fnm-exec:');
+        expect(scene.match.stdout).toContain('npm-run: deploy:');
+      });
+    });
+
+    when('[t5] fnm cannot install v22.21.0', () => {
+      then('it exits 1 before any build', () => {
+        expect(scene.offline.exitCode).toBe(1);
+        expect(scene.offline.stdout).not.toContain('npm-run:');
+      });
+
+      then('the tree closes halted, and the hint names fnm install', () => {
+        expect(scene.offline.stdout).toContain(
+          '   └─ halted: fnm could not install node v22.21.0',
+        );
+        expect(scene.offline.stdout).toContain(
+          'hint: fnm install v22.21.0',
+        );
+      });
+
+      then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+        expect(scene.offline.stdout).toMatchSnapshot();
+      });
+    });
+
+    when('[t7] the same drifted host, with --env prod and the grant', () => {
+      then('npm run deploy:prod runs via fnm at v22.21.0', () => {
+        expect(scene.prod.exitCode).toBe(0);
+        expect(scene.prod.stdout).toContain('fnm-exec: node v22.21.0');
+        expect(scene.prod.stdout).toContain('npm-run: deploy:prod');
+      });
+    });
+  });
+
+  given('[case8] a partial .nvmrc is matched at a segment boundary (F01)', () => {
+    const scene = useBeforeAll(async () => {
+      const major = setupRepo({ slug: 'deploy-node-major', nvmrc: '22' });
+      const minor = setupRepo({ slug: 'deploy-node-minor', nvmrc: '22.2' });
+      return {
+        major: runDeployWithStubs({
+          args: '--env prep',
+          cwd: major,
+          env: { STUB_NODE_VERSION: 'v22.11.0' },
+        }),
+        minor: runDeployWithStubs({
+          args: '--env prep',
+          cwd: minor,
+          env: { STUB_NODE_VERSION: 'v22.21.0' },
+        }),
+      };
+    });
+
+    when('[t0] .nvmrc is `22` and the host is v22.11.0', () => {
+      then('the host satisfies it, so no fnm runs', () => {
+        expect(scene.major.exitCode).toBe(0);
+        expect(scene.major.stdout).toContain(
+          '   ├─ node: 22 (from .nvmrc; host matches)',
+        );
+        expect(scene.major.stdout).not.toContain('fnm-exec:');
+      });
+    });
+
+    when('[t1] .nvmrc is `22.2` and the host is v22.21.0', () => {
+      then('22.21 is not 22.2, so the drift runs via fnm', () => {
+        // a bare prefix test would read `22.21.0` as a match for `22.2`; only a match at
+        // the segment boundary keeps the two apart
+        expect(scene.minor.exitCode).toBe(0);
+        expect(scene.minor.stdout).toContain('fnm-exec: node 22.2');
       });
     });
   });

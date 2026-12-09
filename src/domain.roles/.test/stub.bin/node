@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+######################################################################
+# .what = a stub `node` that answers the one question `deploy` asks of the host node
+#
+# .why  = `deploy` compares the host node against the repo's `.nvmrc` to decide whether
+#         the build runs direct or through `fnm exec`. the host node differs per laptop and
+#         per runner, which is the exact host-shaped fork the suites close
+#         (rule.require.hermetic-tests). STUB_NODE_VERSION declares it per case.
+#
+# .note = deliberately dumb. it answers `--version` and belays loud on all else, so a skill
+#         that grows a new node call cannot get a silent answer from it (rule.forbid.failhide).
+######################################################################
+set -euo pipefail
+
+if [[ "${1:-}" == "--version" ]]; then
+  echo "${STUB_NODE_VERSION:-v22.11.0}"
+  exit 0
+fi
+
+echo "stub node: unhandled call: $*" >&2
+exit 1

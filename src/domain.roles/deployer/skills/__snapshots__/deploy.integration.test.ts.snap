@@ -164,3 +164,69 @@ exports[`deploy (contract renders) given: [case6] the serverless deploy is FRAME
    └─ deployed to prod
 "
 `;
+
+exports[`deploy (contract renders) given: [case7] a repo whose .nvmrc declares v22.21.0 when: [t0] the host node is v22.11.0 and fnm is on PATH then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+⛵ deploy --env prep
+   ├─ env: prep
+   ├─ install node v22.21.0 via fnm...
+   │  ├─
+   │  │
+   │  │  fnm: installed node v22.21.0
+   │  │
+   │  └─
+   ├─ node: v22.21.0 (from .nvmrc; host has v22.11.0, run via fnm)
+   ├─ export credentials from: stub-aws-profile
+   ├─ access: prep
+   └─ eyes on target...
+      ├─
+      │
+      │  fnm-exec: node v22.21.0
+      │  serverless: deploy underway
+      │  npm-run: deploy:dev
+      │
+      └─
+
+🐈 smooth sailin!
+
+⛵ deploy --env prep
+   └─ deployed to prep
+"
+`;
+
+exports[`deploy (contract renders) given: [case7] a repo whose .nvmrc declares v22.21.0 when: [t2] the host node is v22.11.0 and fnm is absent then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+⛵ deploy --env prep
+   ├─ env: prep
+   └─ blocked: node drift
+
+🐈 belay that...
+
+⛵ deploy
+   ├─ the build must run on node v22.21.0 (.nvmrc); the host has v22.11.0
+   └─ fix: install fnm, or put node v22.21.0 on the PATH
+"
+`;
+
+exports[`deploy (contract renders) given: [case7] a repo whose .nvmrc declares v22.21.0 when: [t5] fnm cannot install v22.21.0 then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+⛵ deploy --env prep
+   ├─ env: prep
+   ├─ install node v22.21.0 via fnm...
+   │  ├─
+   │  │
+   │  │  error: can't download the requested node version v22.21.0: network unreachable
+   │  │
+   │  └─
+   └─ halted: fnm could not install node v22.21.0
+
+🐈 wet paws...
+
+⛵ deploy
+   ├─ fnm could not install node v22.21.0 (.nvmrc)
+   └─ hint: fnm install v22.21.0
+"
+`;

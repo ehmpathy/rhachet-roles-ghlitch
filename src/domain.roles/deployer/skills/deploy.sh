@@ -19,7 +19,9 @@
 # guarantee:
 #   - exit 0 = deploy completed
 #   - exit 1 = malfunction (aws error, deploy failure)
-#   - exit 2 = constraint (absent args, bad env)
+#   - exit 2 = constraint (absent args, bad env, a node drift with no fnm)
+#   - the build runs on the node the repo's `.nvmrc` declares: direct when the host
+#     node satisfies it, else via `fnm exec`; no `.nvmrc` runs on the host node
 ######################################################################
 set -euo pipefail
 
@@ -62,6 +64,18 @@ require_val() {
     echo "   └─ hint: rhx deploy help"
     exit 2
   fi
+}
+
+# .what = whether the host node satisfies the node a `.nvmrc` declares
+# .why  = a partial declaration (`22`, `22.21`) names a family, so a host `v22.21.3`
+#         satisfies `22.21`. the match must sit at a segment boundary: `22.2` is not
+#         satisfied by `22.21.0`, which a bare prefix test would accept. an alias
+#         (`lts/*`, `node`) cannot be expanded here, so it never matches and goes to fnm.
+is_node_declared_by_host() {
+  local want="${1#v}" host="${2#v}"
+  [[ -z "$host" ]] && return 1
+  [[ ! "$want" =~ ^[0-9]+(\.[0-9]+){0,2}$ ]] && return 1
+  [[ "$host" == "$want" || "$host" == "$want".* ]]
 }
 
 # parse arguments
@@ -149,6 +163,53 @@ if [[ "$ENV" == "prod" ]]; then
     bash "$DEPLOYER_SKILL_DIR/uses._.check.sh" --meter deploy.uses --env prod
 fi
 
+# ── node ────────────────────────────────────────────────────────────────────────────
+# the build must run on the node the repo's `.nvmrc` declares, never the host's: a repo
+# pinned to one node and built on another dies deep in the build with no fix named.
+# decided BEFORE the credential read, so a host that cannot serve the declared node stops
+# before any credential is touched. (`--using` is fnm's own flag name.)
+GIT_ROOT="$(git rev-parse --show-toplevel)"
+NODE_RUNNER=()
+if [[ -f "$GIT_ROOT/.nvmrc" ]]; then
+  NODE_WANT="$(tr -d '[:space:]' < "$GIT_ROOT/.nvmrc")"
+  NODE_HOST="$(node --version 2>/dev/null || echo "")"
+  if is_node_declared_by_host "$NODE_WANT" "$NODE_HOST"; then
+    echo "   ├─ node: $NODE_WANT (from .nvmrc; host matches)"
+  else
+    NODE_HOST_LABEL="${NODE_HOST:-no node}"
+
+    # a drift with no fnm cannot be served; name both versions and the fix
+    if ! command -v fnm >/dev/null; then
+      echo "   └─ blocked: node drift"
+      echo ""
+      echo "🐈 belay that..."
+      echo ""
+      echo "⛵ deploy"
+      echo "   ├─ the build must run on node $NODE_WANT (.nvmrc); the host has $NODE_HOST_LABEL"
+      echo "   └─ fix: install fnm, or put node $NODE_WANT on the PATH"
+      exit 2
+    fi
+
+    # fetch the declared node once, only when fnm does not yet hold it
+    if ! fnm exec --using "$NODE_WANT" node --version >/dev/null 2>&1; then
+      echo "   ├─ install node $NODE_WANT via fnm..."
+      if ! run_sub_bucket "   │  " fnm install "$NODE_WANT"; then
+        echo "   └─ halted: fnm could not install node $NODE_WANT"
+        echo ""
+        echo "🐈 wet paws..."
+        echo ""
+        echo "⛵ deploy"
+        echo "   ├─ fnm could not install node $NODE_WANT (.nvmrc)"
+        echo "   └─ hint: fnm install $NODE_WANT"
+        exit 1
+      fi
+    fi
+
+    echo "   ├─ node: $NODE_WANT (from .nvmrc; host has $NODE_HOST_LABEL, run via fnm)"
+    NODE_RUNNER=(fnm exec --using "$NODE_WANT")
+  fi
+fi
+
 # source aws credentials from keyrack
 #
 # every belay from here down CLOSES the header tree first, with `halted:` for a
@@ -202,10 +263,11 @@ echo "   ├─ access: $ACCESS"
 # `|| exit $?` is mandatory: the child runs in a pipe, so a bare call would not trip
 # set -e and a failed deploy would read as a success.
 echo "   └─ eyes on target..."
+# `${NODE_RUNNER[@]+...}` expands to naught when no fnm prefix is owed, safe under set -u
 if [[ "$ENV" == "prod" ]]; then
-  run_sub_bucket "      " npm run deploy:prod || exit $?
+  run_sub_bucket "      " ${NODE_RUNNER[@]+"${NODE_RUNNER[@]}"} npm run deploy:prod || exit $?
 else
-  run_sub_bucket "      " npm run deploy:dev || exit $?
+  run_sub_bucket "      " ${NODE_RUNNER[@]+"${NODE_RUNNER[@]}"} npm run deploy:dev || exit $?
 fi
 
 echo ""
