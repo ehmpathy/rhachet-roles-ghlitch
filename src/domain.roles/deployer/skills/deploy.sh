@@ -19,9 +19,10 @@
 # guarantee:
 #   - exit 0 = deploy completed
 #   - exit 1 = malfunction (aws error, deploy failure)
-#   - exit 2 = constraint (absent args, bad env, a node drift with no fnm, no prep
-#     deploy command declared)
-#   - prep runs `deploy:prep` if package.json declares it, else `deploy:dev`
+#   - exit 2 = constraint (absent args, bad env, outside a git repo, a node drift with no
+#     fnm, no deploy command declared for the env)
+#   - prep runs `deploy:prep` if package.json declares it, else `deploy:dev`; prod runs
+#     `deploy:prod`, and belays when package.json does not declare it
 #   - the build runs on the node the repo's `.nvmrc` declares: direct when the host
 #     node satisfies it, else via `fnm exec`; no `.nvmrc` runs on the host node
 ######################################################################
@@ -73,11 +74,128 @@ require_val() {
 #         satisfies `22.21`. the match must sit at a segment boundary: `22.2` is not
 #         satisfied by `22.21.0`, which a bare prefix test would accept. an alias
 #         (`lts/*`, `node`) cannot be expanded here, so it never matches and goes to fnm.
+# reads named args: want=<the .nvmrc declaration> host=<the host's `node --version`, or empty>
 is_node_declared_by_host() {
-  local want="${1#v}" host="${2#v}"
+  local want='' host='' arg
+  for arg in "$@"; do
+    case "$arg" in
+      want=*) want="${arg#want=}" ;;
+      host=*) host="${arg#host=}" ;;
+    esac
+  done
+  want="${want#v}"
+  host="${host#v}"
   [[ -z "$host" ]] && return 1
   [[ ! "$want" =~ ^[0-9]+(\.[0-9]+){0,2}$ ]] && return 1
   [[ "$host" == "$want" || "$host" == "$want".* ]]
+}
+
+# .what = the commands a deploy reads for an env, one per line, in the order it tries them
+# .why  = prep reads the current practice's `deploy:prep`, else the prior one's `deploy:dev`;
+#         prod reads `deploy:prod`. one list feeds both the read and the belay that names it
+# reads named args: env=<prep|prod>
+get_all_deploy_command_candidates() {
+  local env='' arg
+  for arg in "$@"; do
+    case "$arg" in
+      env=*) env="${arg#env=}" ;;
+    esac
+  done
+  if [[ "$env" == prod ]]; then
+    echo "deploy:prod"
+    return 0
+  fi
+  echo "deploy:prep"
+  echo "deploy:dev"
+}
+
+# .what = the first candidate command a package.json declares for an env, or empty if none
+# .why  = the deploy command is read from the repo's own command table, never assumed
+# reads named args: file=<package.json path> env=<prep|prod>
+# .return = 0 read · 1 the file is not valid json (jq's error stays on stderr)
+get_one_deploy_command_declared() {
+  local file='' env='' arg
+  for arg in "$@"; do
+    case "$arg" in
+      file=*) file="${arg#file=}" ;;
+      env=*) env="${arg#env=}" ;;
+    esac
+  done
+  jq -r --arg candidates "$(get_all_deploy_command_candidates env="$env")" '
+    (.scripts // {}) as $declared
+    | [$candidates | split("\n")[] | select($declared[.] != null)]
+    | .[0] // ""' "$file"
+}
+
+# .what = the candidate commands for an env as one label: `deploy:prep, deploy:dev`
+# reads named args: env=<prep|prod>
+as_deploy_command_candidates_label() {
+  get_all_deploy_command_candidates "$@" | paste -sd, - | sed 's/,/, /g'
+}
+
+# .what = the fix a belay names when a package.json declares no deploy command for an env
+# reads named args: env=<prep|prod>
+as_deploy_command_fix() {
+  local env='' arg
+  for arg in "$@"; do
+    case "$arg" in
+      env=*) env="${arg#env=}" ;;
+    esac
+  done
+  if [[ "$env" == prod ]]; then
+    echo 'add a `deploy:prod` command'
+    return 0
+  fi
+  echo 'add a `deploy:prep` command (or `deploy:dev` on the prior practice)'
+}
+
+# .what = close the open tree as blocked, then a self-contained belay under its qualified header
+# .why  = the caller must fix it (exit 2); the class, the cause, and the fix are all named,
+#         and the ⛵ tree never stays half-drawn
+# reads named args: close=<the └─ line> error=<the ConstraintError line>
+#                   detail=<a ├─ line, repeatable> fix=<the next move>
+belay_deploy() {
+  local close='a constraint' error='a constraint' fix='rhx deploy help' arg detail
+  local details=()
+  for arg in "$@"; do
+    case "$arg" in
+      close=*) close="${arg#close=}" ;;
+      error=*) error="${arg#error=}" ;;
+      detail=*) details+=("${arg#detail=}") ;;
+      fix=*) fix="${arg#fix=}" ;;
+    esac
+  done
+  echo "   └─ blocked: $close"
+  echo ""
+  echo "🐈 belay that..."
+  echo ""
+  echo "✋ ConstraintError: $error"
+  for detail in ${details[@]+"${details[@]}"}; do
+    echo "   ├─ $detail"
+  done
+  echo "   └─ fix: $fix"
+  exit 2
+}
+
+# .what = close the open tree as halted, then a self-contained wet-paws belay
+# .why  = the system must be repaired (exit 1); a fault never reads as a clean result
+# reads named args: close=<the └─ line> error=<the MalfunctionError line> fix=<the next move>
+halt_deploy() {
+  local close='a fault' error='a fault' fix='retry' arg
+  for arg in "$@"; do
+    case "$arg" in
+      close=*) close="${arg#close=}" ;;
+      error=*) error="${arg#error=}" ;;
+      fix=*) fix="${arg#fix=}" ;;
+    esac
+  done
+  echo "   └─ halted: $close"
+  echo ""
+  echo "🐈 wet paws..."
+  echo ""
+  echo "💥 MalfunctionError: $error"
+  echo "   └─ fix: $fix"
+  exit 1
 }
 
 # parse arguments
@@ -165,51 +283,35 @@ if [[ "$ENV" == "prod" ]]; then
     bash "$DEPLOYER_SKILL_DIR/uses._.check.sh" --meter deploy.uses --env prod
 fi
 
-GIT_ROOT="$(git rev-parse --show-toplevel)"
+# the repo root holds the command table and the node pin. outside a git repo there is no
+# root to read: git's own error stays on stderr, and the belay names the fix
+if ! GIT_ROOT="$(git rev-parse --show-toplevel)"; then
+  belay_deploy close='not inside a service repo' \
+    error='deploy must run from inside the service repo (git found no repo root here)' \
+    fix='cd into the service repo, then retry'
+fi
 
 # ── command ─────────────────────────────────────────────────────────────────────────
-# the prep deploy command is read from the repo's own package.json, never assumed: the
-# current practice names it `deploy:prep`, the prior one `deploy:dev`. `deploy:prep` wins
-# when both are declared. neither → a constraint, decided before node or credentials.
-if [[ "$ENV" == "prep" && ! -f "$GIT_ROOT/package.json" ]]; then
-  # no command table at all: a raw jq "could not open file" would leave the tree open
-  echo "   └─ blocked: no prep deploy command"
-  echo ""
-  echo "🐈 belay that..."
-  echo ""
-  echo "⛵ deploy"
-  echo "   ├─ no package.json at the repo root ($GIT_ROOT)"
-  echo "   └─ fix: run from the service repo whose package.json declares \`deploy:prep\`"
-  exit 2
+# the deploy command is read from the repo's own package.json, never assumed: prep tries
+# `deploy:prep`, then the prior practice's `deploy:dev`; prod reads `deploy:prod`. none
+# declared → a constraint, decided before node or credentials.
+DEPLOY_CANDIDATES_LABEL="$(as_deploy_command_candidates_label env="$ENV")"
+if [[ ! -f "$GIT_ROOT/package.json" ]]; then
+  belay_deploy close="no $ENV deploy command" \
+    error="no package.json at the repo root ($GIT_ROOT)" \
+    detail="checked: $DEPLOY_CANDIDATES_LABEL" \
+    fix="run from the service repo whose package.json declares one of $DEPLOY_CANDIDATES_LABEL"
 fi
-if [[ "$ENV" == "prod" ]]; then
-  DEPLOY_CMD="deploy:prod"
-else
-  # jq's parse error stays on stderr; the belay closes the tree and names the fix
-  if ! DEPLOY_CMD="$(jq -r '
-    if (.scripts["deploy:prep"] // null) != null then "deploy:prep"
-    elif (.scripts["deploy:dev"] // null) != null then "deploy:dev"
-    else "" end' "$GIT_ROOT/package.json")"; then
-    echo "   └─ blocked: no prep deploy command"
-    echo ""
-    echo "🐈 belay that..."
-    echo ""
-    echo "⛵ deploy"
-    echo "   ├─ package.json at the repo root is not valid json (the jq error is above)"
-    echo "   └─ fix: repair $GIT_ROOT/package.json, then retry"
-    exit 2
-  fi
-  if [[ -z "$DEPLOY_CMD" ]]; then
-    echo "   └─ blocked: no prep deploy command"
-    echo ""
-    echo "🐈 belay that..."
-    echo ""
-    echo "⛵ deploy"
-    echo "   ├─ package.json declares no prep deploy command"
-    echo "   ├─ checked: deploy:prep, deploy:dev"
-    echo "   └─ fix: add a \`deploy:prep\` command (or \`deploy:dev\` on the prior practice)"
-    exit 2
-  fi
+# jq's parse error stays on stderr; the belay closes the tree and names the fix
+DEPLOY_CMD="$(get_one_deploy_command_declared file="$GIT_ROOT/package.json" env="$ENV")" || belay_deploy \
+  close="no $ENV deploy command" \
+  error='package.json at the repo root is not valid json (the jq error is above)' \
+  fix="repair $GIT_ROOT/package.json, then retry"
+if [[ -z "$DEPLOY_CMD" ]]; then
+  belay_deploy close="no $ENV deploy command" \
+    error="package.json declares no $ENV deploy command" \
+    detail="checked: $DEPLOY_CANDIDATES_LABEL" \
+    fix="$(as_deploy_command_fix env="$ENV")"
 fi
 echo "   ├─ command: $DEPLOY_CMD (declared in package.json)"
 
@@ -221,37 +323,35 @@ echo "   ├─ command: $DEPLOY_CMD (declared in package.json)"
 NODE_RUNNER=()
 if [[ -f "$GIT_ROOT/.nvmrc" ]]; then
   NODE_WANT="$(tr -d '[:space:]' < "$GIT_ROOT/.nvmrc")"
-  NODE_HOST="$(node --version 2>/dev/null || echo "")"
-  if is_node_declared_by_host "$NODE_WANT" "$NODE_HOST"; then
+
+  # no node on PATH reads as an empty host; a node that is present but fails is a fault
+  NODE_HOST=""
+  if command -v node >/dev/null; then
+    NODE_HOST="$(node --version)" || halt_deploy close='node --version failed' \
+      error='the node on PATH failed to report its version (its error is above)' \
+      fix='repair the node on PATH (try: node --version), then retry'
+  fi
+
+  if is_node_declared_by_host want="$NODE_WANT" host="$NODE_HOST"; then
     echo "   ├─ node: $NODE_WANT (from .nvmrc; host matches)"
-  else
+  fi
+  if ! is_node_declared_by_host want="$NODE_WANT" host="$NODE_HOST"; then
     NODE_HOST_LABEL="${NODE_HOST:-no node}"
 
     # a drift with no fnm cannot be served; name both versions and the fix
     if ! command -v fnm >/dev/null; then
-      echo "   └─ blocked: node drift"
-      echo ""
-      echo "🐈 belay that..."
-      echo ""
-      echo "⛵ deploy"
-      echo "   ├─ the build must run on node $NODE_WANT (.nvmrc); the host has $NODE_HOST_LABEL"
-      echo "   └─ fix: install fnm, or put node $NODE_WANT on the PATH"
-      exit 2
+      belay_deploy close='node drift' \
+        error="the build must run on node $NODE_WANT (.nvmrc); the host has $NODE_HOST_LABEL" \
+        fix="install fnm, or put node $NODE_WANT on the PATH"
     fi
 
     # fetch the declared node once, only when fnm does not yet hold it
     if ! fnm exec --using "$NODE_WANT" node --version >/dev/null 2>&1; then
       echo "   ├─ install node $NODE_WANT via fnm..."
-      if ! run_sub_bucket "   │  " fnm install "$NODE_WANT"; then
-        echo "   └─ halted: fnm could not install node $NODE_WANT"
-        echo ""
-        echo "🐈 wet paws..."
-        echo ""
-        echo "⛵ deploy"
-        echo "   ├─ fnm could not install node $NODE_WANT (.nvmrc)"
-        echo "   └─ hint: fnm install $NODE_WANT"
-        exit 1
-      fi
+      run_sub_bucket "   │  " fnm install "$NODE_WANT" || halt_deploy \
+        close="fnm could not install node $NODE_WANT" \
+        error="fnm could not install node $NODE_WANT (.nvmrc)" \
+        fix="fnm install $NODE_WANT, then retry"
     fi
 
     echo "   ├─ node: $NODE_WANT (from .nvmrc; host has $NODE_HOST_LABEL, run via fnm)"

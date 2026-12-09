@@ -27,18 +27,22 @@ const setupRepo = (input: {
   nvmrc?: string;
   // which prep deploy command the repo's package.json declares; the prior practice's
   // `deploy:dev` by default, so the cases written before gap 5 keep their path.
-  // `absent` places no package.json at all; `unparseable` places one that is not json
+  // `absent` places no package.json at all; `unparseable` places one that is not json;
+  // `deploy-noprod` declares a prep command and no `deploy:prod`
   declares?:
     | 'deploy-dev'
     | 'deploy-prep'
     | 'deploy-both'
     | 'deploy-none'
+    | 'deploy-noprod'
     | 'unparseable'
     | 'absent';
+  // false places the repo outside git, so no repo root can be read; true by default
+  git?: boolean;
 }): string =>
   genTempDir({
     slug: input.slug,
-    git: true,
+    git: input.git ?? true,
     symlink: [
       { at: 'node_modules', to: 'node_modules' },
       { at: '.agent/keyrack.yml', to: `${DEPLOYER_FIXTURE}/keyrack.yml` },
@@ -82,6 +86,14 @@ const runDeploy = (input: { args: string; cwd: string }) =>
     { skill: 'deploy.sh', args: input.args, cwd: input.cwd },
     { env: { PATH: PATH_WITHOUT_RHX } },
   );
+
+/**
+ * .what = a stdout with each genTempDir root replaced by `<repo>`
+ * .why  = a belay names the repo root it read, and that root is new on every run; a
+ *         snapshot that held it would never match twice
+ */
+const asStdoutMasked = (input: { stdout: string }): string =>
+  input.stdout.replace(/\/\S*?\/\.temp\/[^/\s)]+/g, '<repo>');
 
 /**
  * .what = assert a render that OPENS the header tree also CLOSES it
@@ -552,6 +564,10 @@ describe('deploy (contract renders)', () => {
         expect(scene.match.stdout).not.toContain('fnm-exec:');
         expect(scene.match.stdout).toContain('npm-run: deploy:');
       });
+
+      then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+        expect(scene.match.stdout).toMatchSnapshot();
+      });
     });
 
     when('[t5] fnm cannot install v22.21.0', () => {
@@ -560,11 +576,16 @@ describe('deploy (contract renders)', () => {
         expect(scene.offline.stdout).not.toContain('npm-run:');
       });
 
-      then('the tree closes halted, and the hint names fnm install', () => {
+      then('the tree closes halted, and the fix names fnm install', () => {
         expect(scene.offline.stdout).toContain(
           '   └─ halted: fnm could not install node v22.21.0',
         );
-        expect(scene.offline.stdout).toContain('hint: fnm install v22.21.0');
+        expect(scene.offline.stdout).toContain(
+          '💥 MalfunctionError: fnm could not install node v22.21.0 (.nvmrc)',
+        );
+        expect(scene.offline.stdout).toContain(
+          'fix: fnm install v22.21.0, then retry',
+        );
       });
 
       then('the FULL stdout matches snapshot (visual vibecheck)', () => {
@@ -577,6 +598,10 @@ describe('deploy (contract renders)', () => {
         expect(scene.prod.exitCode).toBe(0);
         expect(scene.prod.stdout).toContain('fnm-exec: node v22.21.0');
         expect(scene.prod.stdout).toContain('npm-run: deploy:prod');
+      });
+
+      then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+        expect(scene.prod.stdout).toMatchSnapshot();
       });
     });
   });
@@ -612,7 +637,19 @@ describe('deploy (contract renders)', () => {
           slug: 'deploy-cmd-unparseable',
           declares: 'unparseable',
         });
+        const noprod = setupRepo({
+          slug: 'deploy-cmd-noprod',
+          declares: 'deploy-noprod',
+        });
+        runDeployerSkill({
+          skill: 'deploy.uses.sh',
+          args: 'allow --env prod',
+          cwd: noprod,
+        });
+        const ungit = setupRepo({ slug: 'deploy-cmd-ungit', git: false });
         return {
+          noprod: runDeployWithStubs({ args: '--env prod', cwd: noprod }),
+          ungit: runDeployWithStubs({ args: '--env prep', cwd: ungit }),
           prep: runDeployWithStubs({ args: '--env prep', cwd: prep }),
           dev: runDeployWithStubs({ args: '--env prep', cwd: dev }),
           both: runDeployWithStubs({ args: '--env prep', cwd: both }),
@@ -644,6 +681,10 @@ describe('deploy (contract renders)', () => {
           expect(scene.dev.exitCode).toBe(0);
           expect(scene.dev.stdout).toContain('npm-run: deploy:dev');
         });
+
+        then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+          expect(scene.dev.stdout).toMatchSnapshot();
+        });
       });
 
       when('[t2] the repo declares both (F02)', () => {
@@ -651,6 +692,10 @@ describe('deploy (contract renders)', () => {
           expect(scene.both.exitCode).toBe(0);
           expect(scene.both.stdout).toContain('npm-run: deploy:prep');
           expect(scene.both.stdout).not.toContain('npm-run: deploy:dev');
+        });
+
+        then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+          expect(scene.both.stdout).toMatchSnapshot();
         });
       });
 
@@ -692,11 +737,17 @@ describe('deploy (contract renders)', () => {
               '   └─ blocked: no prep deploy command',
             );
             expect(scene.absent.stdout).toContain(
-              'no package.json at the repo root',
+              '✋ ConstraintError: no package.json at the repo root',
             );
             expectHeaderTreeClosed(scene.absent.stdout);
           },
         );
+
+        then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+          expect(
+            asStdoutMasked({ stdout: scene.absent.stdout }),
+          ).toMatchSnapshot();
+        });
       });
 
       when('[t5] the repo holds a package.json that is not json', () => {
@@ -712,11 +763,70 @@ describe('deploy (contract renders)', () => {
               '   └─ blocked: no prep deploy command',
             );
             expect(scene.unparseable.stdout).toContain(
-              'package.json at the repo root is not valid json',
+              '✋ ConstraintError: package.json at the repo root is not valid json',
             );
             expectHeaderTreeClosed(scene.unparseable.stdout);
           },
         );
+
+        then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+          expect(
+            asStdoutMasked({ stdout: scene.unparseable.stdout }),
+          ).toMatchSnapshot();
+        });
+      });
+
+      when(
+        '[t6] a prod deploy, where package.json declares no deploy:prod',
+        () => {
+          // the run names `deploy:prod` as the command it read; a run that never read it
+          // would print a claim the repo does not back, then fail inside npm
+          then(
+            'it belays (exit 2) before credentials, the tree closed, the fix named',
+            () => {
+              expect(scene.noprod.exitCode).toBe(2);
+              expect(scene.noprod.stdout).not.toContain(
+                'export credentials from',
+              );
+              expect(scene.noprod.stdout).not.toContain('npm-run:');
+              expect(scene.noprod.stdout).toContain(
+                '   └─ blocked: no prod deploy command',
+              );
+              expect(scene.noprod.stdout).toContain(
+                '✋ ConstraintError: package.json declares no prod deploy command',
+              );
+              expect(scene.noprod.stdout).toContain(
+                'fix: add a `deploy:prod` command',
+              );
+              expectHeaderTreeClosed(scene.noprod.stdout);
+            },
+          );
+
+          then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+            expect(scene.noprod.stdout).toMatchSnapshot();
+          });
+        },
+      );
+
+      when('[t7] the deploy runs outside any git repo', () => {
+        // a bare `git rev-parse` under set -e would exit 128 with the tree left open
+        then('it belays (exit 2), the tree closed, the fix named', () => {
+          expect(scene.ungit.exitCode).toBe(2);
+          expect(scene.ungit.stdout).toContain(
+            '   └─ blocked: not inside a service repo',
+          );
+          expect(scene.ungit.stdout).toContain(
+            '✋ ConstraintError: deploy must run from inside the service repo',
+          );
+          expect(scene.ungit.stdout).toContain(
+            'fix: cd into the service repo, then retry',
+          );
+          expectHeaderTreeClosed(scene.ungit.stdout);
+        });
+
+        then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+          expect(scene.ungit.stdout).toMatchSnapshot();
+        });
       });
     },
   );
@@ -749,6 +859,10 @@ describe('deploy (contract renders)', () => {
           );
           expect(scene.major.stdout).not.toContain('fnm-exec:');
         });
+
+        then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+          expect(scene.major.stdout).toMatchSnapshot();
+        });
       });
 
       when('[t1] .nvmrc is `22.2` and the host is v22.21.0', () => {
@@ -757,6 +871,10 @@ describe('deploy (contract renders)', () => {
           // the segment boundary keeps the two apart
           expect(scene.minor.exitCode).toBe(0);
           expect(scene.minor.stdout).toContain('fnm-exec: node 22.2');
+        });
+
+        then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+          expect(scene.minor.stdout).toMatchSnapshot();
         });
       });
     },
@@ -794,6 +912,10 @@ describe('deploy (contract renders)', () => {
         );
         expect(scene.withFnm.stdout).toContain('fnm-exec: node lts/*');
       });
+
+      then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+        expect(scene.withFnm.stdout).toMatchSnapshot();
+      });
     });
 
     when('[t1] fnm is absent', () => {
@@ -810,6 +932,10 @@ describe('deploy (contract renders)', () => {
           expect(scene.sansFnm.stdout).not.toContain('export credentials from');
         },
       );
+
+      then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+        expect(scene.sansFnm.stdout).toMatchSnapshot();
+      });
     });
   });
 });
