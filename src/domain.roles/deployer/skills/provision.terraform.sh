@@ -340,10 +340,23 @@ if [[ ${#TF_PIN_ARGS[@]} -gt 0 ]]; then
   # probed from the root dir terraform will run in: a version manager shim (tfenv) picks its
   # terraform from a `.terraform-version` found upward of the cwd, so a probe from elsewhere
   # would judge a terraform other than the one that runs
-  TF_FOUND="$(cd "$ROOT_DIR" && get_one_terraform_path_version)" || halt_terraform_read \
-    reason='terraform version failed' \
-    error='the terraform on PATH failed to report its version (its error is above)' \
-    fix='repair the terraform on PATH (try: terraform version; under tfenv, tfenv install), then retry'
+  if ! TF_FOUND="$(cd "$ROOT_DIR" && get_one_terraform_path_version)"; then
+    # a tfenv shim with no version selected is the host's config, so the caller fixes it
+    if is_terraform_path_a_tfenv_shim; then
+      echo "   └─ blocked: tfenv has no terraform selected"
+      echo ""
+      echo "🐈 belay that..."
+      echo ""
+      echo "✋ ConstraintError: the terraform on PATH is a tfenv shim with no version to run (its error is above); the root's required_version is $TF_PIN_LABEL"
+      echo "   ├─ pin: $TF_PIN_LABEL ($TF_PIN_PATHS_LABEL)"
+      echo "   └─ fix: tfenv install a version that admits $TF_PIN_LABEL, then tfenv use it (or name it in .terraform-version)"
+      exit 2
+    fi
+    halt_terraform_read \
+      reason='terraform version failed' \
+      error='the terraform on PATH failed to report its version (its error is above)' \
+      fix='repair the terraform on PATH (try: terraform version), then retry'
+  fi
   TF_VERDICT="$(get_one_terraform_pin_verdict found="$TF_FOUND" "${TF_PIN_ARGS[@]}")"
   TF_FIX="fix: put a terraform that admits $TF_PIN_LABEL on the PATH (tfenv: check for a stale .terraform-version, then tfenv install)"
 

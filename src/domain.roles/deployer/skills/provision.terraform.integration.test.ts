@@ -6,7 +6,13 @@ import {
   PATH_WITHOUT_RHX,
 } from '@src/domain.roles/.test/runRoleSkill';
 
-import { existsSync, rmSync, symlinkSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import {
   DEPLOYER_FIXTURE,
@@ -1097,6 +1103,52 @@ describe('provision.terraform (contract renders)', () => {
       });
     },
   );
+
+  given('[case15] a tfenv host with no terraform version selected', () => {
+    // tfenv's `terraform` shim fails `version` when no version is selected. that is the
+    // host's config to fix, so the verb belays with tfenv's fix; a plain terraform whose
+    // `version` fails stays a malfunction ([case12][t1])
+    const scene = useBeforeAll(async () => {
+      const dir = setupRepo({
+        slug: 'tf-pin-tfenv-unresolved',
+        envDirs: ['prep'],
+        envFixture: 'tf.env.pinned',
+      });
+      const path = genStubBinPath({ cwd: dir });
+      // tfenv installs its shim beside its own `tfenv` executable; that place marks the shim
+      const tfenv = join(dir, '.stub.bin', 'tfenv');
+      writeFileSync(tfenv, '#!/usr/bin/env bash\nexit 0\n');
+      chmodSync(tfenv, 0o755);
+      return runDeployerSkill(
+        { skill: 'provision.terraform.sh', args: 'plan --env prep', cwd: dir },
+        { env: { PATH: path, STUB_TERRAFORM_AS_TFENV_UNRESOLVED: '1' } },
+      );
+    });
+
+    when('[t0] plan runs against the pinned root', () => {
+      then(
+        'it belays (exit 2) with tfenv as the fix, before terraform runs',
+        () => {
+          expect(scene.exitCode).toBe(2);
+          expect(scene.stderr).toContain('Version could not be resolved');
+          expect(scene.stdout).toContain(
+            "✋ ConstraintError: the terraform on PATH is a tfenv shim with no version to run (its error is above); the root's required_version is >= 1.7",
+          );
+          expect(scene.stdout).toContain(
+            'fix: tfenv install a version that admits >= 1.7',
+          );
+          expect(scene.stdout).not.toContain('MalfunctionError');
+          expect(scene.stdout).not.toContain('terraform-argv:');
+          expect(scene.stdout).not.toContain('export credentials from');
+          expectHeaderTreeClosed(scene.stdout);
+        },
+      );
+
+      then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+        expect(scene.stdout).toMatchSnapshot();
+      });
+    });
+  });
 
   given('[case14] a root that pins required_version in a .tf.json file', () => {
     // the pin read parses hcl only; a json pin left unread would let the verb run unpinned

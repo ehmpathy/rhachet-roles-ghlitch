@@ -16,6 +16,7 @@
 #   get_all_terraform_root_constraint_files dir=<root>     # each .tf file that declares one
 #   get_all_terraform_root_json_pin_files dir=<root>       # each .tf.json file that names one
 #   get_one_terraform_path_version                         # the PATH terraform's version, or empty
+#   is_terraform_path_a_tfenv_shim                         # 0 when the PATH terraform is tfenv's shim
 #   get_one_terraform_pin_verdict found=<v> pin=<c>...     # admitted · refused · unreadable · absent
 #   as_terraform_pin_label pin=<c>...                      # `>= 1.5; >= 1.7`
 #   as_terraform_pin_paths_label env_dir=<d> file=<f>...   # `provision/aws/environments/<d>/<f>, ...`
@@ -114,6 +115,17 @@ get_one_terraform_path_version() {
     return 1
   fi
   echo "$found"
+}
+
+# .what = whether the terraform on PATH is a tfenv shim
+# .why  = a shim whose `version` fails has no terraform selected: the host's config to fix
+#         (`tfenv install`), not a broken binary. the shim is known by its place, never by
+#         its error text: tfenv installs `terraform` beside its own `tfenv` executable
+# .return = 0 for a tfenv shim, 1 otherwise (or no terraform on PATH)
+is_terraform_path_a_tfenv_shim() {
+  local found
+  found="$(command -v terraform)" || return 1
+  [[ -x "$(dirname "$found")/tfenv" ]]
 }
 
 # .what = a version as three numeric segments; absent segments read 0, a prerelease is cut

@@ -36,6 +36,12 @@ if [[ "${1:-}" == "version" && "${STUB_TERRAFORM_VERSION_FAIL:-}" == "1" ]]; the
   echo "terraform: a shared library it needs is absent (libc.so.6: version not found)" >&2
   exit 127
 fi
+# STUB_TERRAFORM_AS_TFENV_UNRESOLVED=1 makes `version` fail as a tfenv shim with no version
+# selected does, so a case can prove the verb names tfenv's fix rather than a broken binary
+if [[ "${1:-}" == "version" && "${STUB_TERRAFORM_AS_TFENV_UNRESOLVED:-}" == "1" ]]; then
+  echo "tfenv: [ERROR] Version could not be resolved (set by ~/.tfenv/version or tfenv use <version>)" >&2
+  exit 1
+fi
 # STUB_TERRAFORM_AS_TFENV=1 makes `version` answer as a tfenv shim does: the first
 # `.terraform-version` found upward of the cwd names the terraform, so a case can prove the
 # verb probes from the dir terraform runs in

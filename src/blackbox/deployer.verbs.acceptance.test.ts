@@ -26,21 +26,41 @@ import { join } from 'node:path';
 const runRhx = (input: {
   cmd: string;
   cwd: string;
-}): { exitCode: number; output: string } => {
+}): { exitCode: number; output: string; stderr: string } => {
   try {
     const output = execSync(`npx rhx ${input.cmd}`, {
       cwd: input.cwd,
       encoding: 'utf8',
       stdio: 'pipe',
     });
-    return { exitCode: 0, output };
+    return { exitCode: 0, output, stderr: '' };
   } catch (error: unknown) {
-    const execError = error as { status?: number; stdout?: Buffer | string };
+    // note: execSync throws an untyped error; these are the fields node documents on it
+    const execError = error as {
+      status?: number;
+      stdout?: Buffer | string;
+      stderr?: Buffer | string;
+    };
     return {
       exitCode: execError.status ?? -1,
       output: execError.stdout?.toString() ?? '',
+      stderr: execError.stderr?.toString() ?? '',
     };
   }
+};
+
+/**
+ * .what = assert an exit code, and on a miss fail with the full render
+ * .why  = a bare `expected 2, received 1` hides the cause; the render names it
+ */
+const expectExitWithRender = (input: {
+  result: { exitCode: number; output: string; stderr: string };
+  exitCode: number;
+}): void => {
+  if (input.result.exitCode === input.exitCode) return;
+  throw new Error(
+    `exit ${input.result.exitCode}, expected ${input.exitCode}\n--- stdout\n${input.result.output}\n--- stderr\n${input.result.stderr}`,
+  );
 };
 
 describe('deployer verbs (as a consumer receives them)', () => {
@@ -151,7 +171,7 @@ describe('deployer verbs (as a consumer receives them)', () => {
             () => {
               // the nest peer frames the header and the operations library reads the pin; a
               // dist that dropped either would fault with exit 1 before this belay
-              expect(result.exitCode).toBe(2);
+              expectExitWithRender({ result, exitCode: 2 });
               expect(result.output).toContain('required_version');
               expect(result.output).toContain('>= 999.0');
             },
@@ -162,6 +182,46 @@ describe('deployer verbs (as a consumer receives them)', () => {
           });
         },
       );
+
+      when('[t4] deploy runs --env prep in a repo that declares no prep command', () => {
+        // ghlitch's own package.json, linked into the temp repo, declares no deploy:prep nor
+        // deploy:dev, so the verb belays at the command read: after it sourced its nest peer,
+        // before any credential read
+        const result = useBeforeAll(async () =>
+          runRhx({ cmd: 'deploy --env prep', cwd: scene.tempDir }),
+        );
+
+        then('it reached its nest peer and belays on the absent command (exit 2)', () => {
+          expectExitWithRender({ result, exitCode: 2 });
+          expect(result.output).toContain('deploy:prep');
+          expect(result.output).not.toContain('export credentials from');
+        });
+
+        then('the render matches snapshot (visual vibecheck)', () => {
+          expect(result.output).toMatchSnapshot();
+        });
+      });
+
+      when('[t5] provision.database applies to prod with no grant', () => {
+        // the prod gate runs after the verb sourced its operator nest peer, and before any
+        // credential or database act; with no grant it refuses
+        const result = useBeforeAll(async () =>
+          runRhx({
+            cmd: 'provision.database --which livedb --env prod --mode apply',
+            cwd: scene.tempDir,
+          }),
+        );
+
+        then('it reached its nest peer and the gate refuses (exit 2)', () => {
+          expectExitWithRender({ result, exitCode: 2 });
+          expect(result.output).toContain('provision.uses');
+          expect(result.output).not.toContain('export credentials from');
+        });
+
+        then('the render matches snapshot (visual vibecheck)', () => {
+          expect(result.output).toMatchSnapshot();
+        });
+      });
     },
   );
 });

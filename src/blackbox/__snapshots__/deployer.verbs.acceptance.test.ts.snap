@@ -1,0 +1,49 @@
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+
+exports[`deployer verbs (as a consumer receives them) given: [case1] the ghlitch deployer role is installed into a clean repo when: [t4] deploy runs --env prep in a repo that declares no prep command then: the render matches snapshot (visual vibecheck) 1`] = `
+"
+🪨 run solid skill repo=ghlitch/role=deployer/skill=deploy
+
+🐈 chartin course...
+
+⛵ deploy --env prep
+   ├─ env: prep
+   └─ blocked: no prep deploy command
+
+🐈 belay that...
+
+✋ ConstraintError: package.json declares no prep deploy command
+   ├─ checked: deploy:prep, deploy:dev
+   └─ fix: add a \`deploy:prep\` command (or \`deploy:dev\` on the prior practice)
+"
+`;
+
+exports[`deployer verbs (as a consumer receives them) given: [case1] the ghlitch deployer role is installed into a clean repo when: [t5] provision.database applies to prod with no grant then: the render matches snapshot (visual vibecheck) 1`] = `
+"
+🪨 run solid skill repo=ghlitch/role=deployer/skill=provision.database
+
+🐈 chartin course...
+
+⛵ provision.database --which livedb --env prod --mode apply
+   ├─ which: livedb
+   ├─ env: prod
+   ├─ mode: apply
+   ├─ check the gate...
+   │  ├─
+   │  │
+   │  │  🐈 wet paws...
+   │  │
+   │  │  🦺 provision.uses --env prod
+   │  │     ├─ prod is locked: no provision.uses grant for prod (safe default)
+   │  │     └─ ask your human to grant:
+   │  │          $ rhx provision.uses set --quant 1 --env prod
+   │  │
+   │  └─
+   └─ blocked at the gate
+
+🐈 belay that...
+
+⛵ provision.database
+   └─ blocked at the gate
+"
+`;

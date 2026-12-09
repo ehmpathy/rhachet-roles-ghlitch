@@ -446,7 +446,7 @@ exports[`provision.terraform (contract renders) given: [case12] a read of the pi
 🐈 wet paws...
 
 💥 MalfunctionError: the terraform on PATH failed to report its version (its error is above)
-   └─ fix: repair the terraform on PATH (try: terraform version; under tfenv, tfenv install), then retry
+   └─ fix: repair the terraform on PATH (try: terraform version), then retry
 "
 `;
 
@@ -462,7 +462,7 @@ exports[`provision.terraform (contract renders) given: [case12] a read of the pi
 🐈 wet paws...
 
 💥 MalfunctionError: the terraform on PATH failed to report its version (its error is above)
-   └─ fix: repair the terraform on PATH (try: terraform version; under tfenv, tfenv install), then retry
+   └─ fix: repair the terraform on PATH (try: terraform version), then retry
 "
 `;
 
@@ -498,5 +498,22 @@ exports[`provision.terraform (contract renders) given: [case14] a root that pins
 ✋ ConstraintError: the root declares required_version in json, which the pin check cannot read
    ├─ in: provision/aws/environments/prep/versions.tf.json
    └─ fix: declare required_version in a .tf file (terraform { required_version = "..." })
+"
+`;
+
+exports[`provision.terraform (contract renders) given: [case15] a tfenv host with no terraform version selected when: [t0] plan runs against the pinned root then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+⛵ provision.terraform --env prep plan
+   ├─ env: prep
+   ├─ cmd: terraform plan
+   ├─ dir: prep
+   └─ blocked: tfenv has no terraform selected
+
+🐈 belay that...
+
+✋ ConstraintError: the terraform on PATH is a tfenv shim with no version to run (its error is above); the root's required_version is >= 1.7
+   ├─ pin: >= 1.7 (provision/aws/environments/prep/versions.tf)
+   └─ fix: tfenv install a version that admits >= 1.7, then tfenv use it (or name it in .terraform-version)
 "
 `;

@@ -19,5 +19,5 @@
 | F15-nvmrc-honored-by-deploy-alone | the `.nvmrc` node is honored by `deploy` alone this round | clean | disputed | 80% |
 | F16-git-stage-del-and-practs-bump-ride-this-branch | the `git.stage.del` repair and the practs bump ride this branch | clean | disputed | 70% |
 | F17-status-exit-grades-the-read-not-the-stack | status exit code grades the read, not the stack | clean | disputed | 85% |
-| F18-acceptance-expansion-waits-on-the-exec-bit | the acceptance expansion waits on the commander-held exec bit | clean | disputed | 85% |
+| F18-acceptance-expansion-waits-on-the-exec-bit | the acceptance expansion waits on the exec bit | clean | resolved, cases landed | 85% |
 | F19-multi-event-status-snapshot-rides-the-root-cause-render | the multi-event status snapshot rides the root-cause-first render | clean | disputed | 75% |

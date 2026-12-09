@@ -5,4 +5,4 @@
 - rework: clean. three `given` blocks in `src/blackbox/deployer.verbs.acceptance.test.ts` plus a `package.json` fixture, no prod code change
 - confidence: 85%
 - where: `src/blackbox/deployer.verbs.acceptance.test.ts`; dream `dreams/v2026_12_09.chore.deployer-acceptance-expansion.md`; raised by enroll-impl-behavior-intent nits 4–6, i005
-- verdict: open — for the council
+- verdict: resolved by the work — the director set the bit (c3e4923); the deploy and provision.database cases landed as `[t4]` and `[t5]` with snapshots, and the suite passes locally
