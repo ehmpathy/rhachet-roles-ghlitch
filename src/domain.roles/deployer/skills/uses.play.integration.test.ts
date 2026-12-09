@@ -98,17 +98,14 @@ const setupRepo = (input: { slug: string }): string =>
     symlink: [
       { at: 'node_modules', to: 'node_modules' },
       { at: '.agent/keyrack.yml', to: `${FIXTURE}/keyrack.yml` },
-      { at: 'package.json', to: `${FIXTURE}/package.json` },
-      // provision.database reads its operator siblings (_.nest.sh, use.rds.capacity)
-      // via $GIT_ROOT/src/domain.roles/operator/skills. the temp repo IS the git root,
-      // so symlink that dir in — else the skill dies at the `source _.nest.sh` step
-      // right after the gate, before it can proceed (case18 proves it proceeds PAST the
-      // gate). skills in other cases (deploy.uses, uses.check) never read it, so this is
-      // inert for them.
-      {
-        at: 'src/domain.roles/operator/skills',
-        to: 'src/domain.roles/operator/skills',
-      },
+      // every deploy command declared: deploy reads its command before the gate, so a
+      // repo with no deploy:prod would belay there and never reach the gate under test.
+      // no operator dir is linked in: each composer reaches its operator peers from its
+      // own package path, which case18 proves past the gate
+      { at: 'package.json', to: `${FIXTURE}/package.deploy-both.json` },
+      // a prod terraform root with no pin: provision.terraform resolves its root before
+      // the gate, so a repo without one would belay there and never reach the gate
+      { at: 'provision/aws/environments/prod', to: `${FIXTURE}/tf.env` },
     ],
   });
 

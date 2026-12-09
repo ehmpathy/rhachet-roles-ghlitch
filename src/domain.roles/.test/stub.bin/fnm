@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+######################################################################
+# .what = a stub `fnm` that answers the calls `deploy` makes on node drift
+#
+# .why  = on drift, `deploy` probes whether fnm holds the declared node, installs it if
+#         not, then runs the deploy command through `fnm exec`. a real fnm fetches node over
+#         the network, neither hermetic nor free (rule.require.hermetic-tests).
+#
+# .how  = the versions this "fnm" holds are marker files under `$HOME/.stub.fnm/`, and HOME
+#         is the temp repo, so each case starts with none. `install` lays a marker down;
+#         STUB_FNM_INSTALL_FAIL=1 makes it fail as an offline host would.
+#
+# .note = `exec` RENDERS a line that names the node it runs on, so a case can prove the
+#         command ran through fnm at the declared version and not on the host node.
+#
+# .note = `--using` is fnm's own flag name (fnm exec --using <version>), kept verbatim.
+######################################################################
+set -euo pipefail
+
+HELD_DIR="${HOME}/.stub.fnm"
+
+# an alias (`lts/*`) carries a slash, so each held version's marker name has its slashes
+# swapped for `%`, which no version or alias contains
+held_marker_of() {
+  echo "$HELD_DIR/${1//\//%}"
+}
+
+if [[ "${1:-}" == "install" ]]; then
+  want="${2:-}"
+  if [[ "${STUB_FNM_INSTALL_FAIL:-}" == "1" ]]; then
+    echo "error: can't download the requested node version $want: network unreachable" >&2
+    exit 1
+  fi
+  mkdir -p "$HELD_DIR"
+  : > "$(held_marker_of "$want")"
+  echo "fnm: installed node $want"
+  exit 0
+fi
+
+if [[ "${1:-}" == "exec" && "${2:-}" == "--using" ]]; then
+  want="${3:-}"
+  shift 3
+  if [[ ! -e "$(held_marker_of "$want")" ]]; then
+    echo "error: requested version $want is not currently installed" >&2
+    exit 1
+  fi
+  # the probe `fnm exec --using X node --version` answers the held version itself, never
+  # the host stub's, since under fnm the node IS the declared one
+  if [[ "${1:-}" == "node" && "${2:-}" == "--version" ]]; then
+    echo "$want"
+    exit 0
+  fi
+  echo "fnm-exec: node $want"
+  exec "$@"
+fi
+
+echo "stub fnm: unhandled call: $*" >&2
+exit 1

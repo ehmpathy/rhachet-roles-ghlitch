@@ -1,3 +1,4 @@
+import { MalfunctionError } from 'helpful-errors';
 import { genTempDir, given, then, useBeforeAll, when } from 'test-fns';
 
 import { asEnvHermetic } from '@src/domain.roles/.test/runRoleSkill';
@@ -56,8 +57,9 @@ const ensureTestdb = (): void => {
     env,
   });
   if (result.status !== 0)
-    throw new Error(
+    throw new MalfunctionError(
       `use.testdb did not provision the testdb (exit ${result.status})\n${result.stdout ?? ''}${result.stderr ?? ''}`,
+      { hint: 'start docker, then run: rhx use.testdb' },
     );
 };
 
@@ -94,8 +96,9 @@ const runProvisionDatabase = (input: {
     { encoding: 'utf-8', cwd: input.cwd, env },
   );
   if (result.status === null) {
-    throw new Error(
+    throw new MalfunctionError(
       `skill did not exit normally: ${result.error?.message ?? 'killed by signal'}`,
+      { hint: 'check that bash can spawn on this host, then rerun the suite' },
     );
   }
   return {
@@ -121,14 +124,10 @@ const setupRepo = (input: { slug: string; token: string }): string => {
     git: true,
     symlink: [
       { at: 'node_modules', to: 'node_modules' },
-      // provision.database resolves its operator sibling (use.rds.capacity, which
-      // opens the tunnel + awaits capacity) via $GIT_ROOT/src/domain.roles/operator/
-      // skills. the temp repo IS the git root here, so symlink that dir in or the
-      // connectivity step exits 127 (command not found).
-      {
-        at: 'src/domain.roles/operator/skills',
-        to: 'src/domain.roles/operator/skills',
-      },
+      // no `src/domain.roles/operator/skills` here, on purpose: a consumer repo never holds
+      // this package's source tree, so the skill must reach its operator peers
+      // (use.rds.capacity, _.nest.sh) from its own location via BASH_SOURCE. a symlink of
+      // that dir into the temp repo would hide exactly the defect a consumer hits.
     ],
   });
 

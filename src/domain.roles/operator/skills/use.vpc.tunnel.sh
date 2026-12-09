@@ -219,7 +219,10 @@ if [[ -z "${AWS_ACCESS_KEY_ID:-}" ]]; then
   # export static credentials only — do NOT export AWS_PROFILE
   # AWS SDK prefers AWS_PROFILE over static creds, which causes SSO failures
   AWS_PROFILE=$(rhx keyrack get --owner ehmpath --env "$ENV" --key AWS_PROFILE --value)
-  eval "$(aws configure export-credentials --profile "$AWS_PROFILE" --format env)"
+  # captured first: an `eval` of a failed substitution returns 0, so a lapsed session would
+  # run on with no credentials; the capture halts here under set -e, the aws error visible
+  AWS_CREDS="$(aws configure export-credentials --profile "$AWS_PROFILE" --format env)"
+  eval "$AWS_CREDS"
   unset AWS_PROFILE
 fi
 

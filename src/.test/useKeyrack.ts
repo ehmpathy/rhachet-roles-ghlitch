@@ -34,7 +34,7 @@ const SSO_EXPORT_TIMEOUT_MS = 30000;
  *         and any v2 client a consumer still holds) to the keyrack profile's access, whether or not
  *         the sdk can derive sso from a profile. this is the pure, injectable core of that export. it is a pure fn with the `exec` boundary injected,
  *         so the failure path AND the all-clear path are both clamped + snapped.
- * .note = a failed export is CALLER-must-fix (a stale/absent sso login), so it throws a
+ * .note = a failed export is CALLER-must-fix (a lapsed keyrack session; the fix is `rhx keyrack unlock`), so it throws a
  *         `ConstraintError` (exit 2) that NAMES the fix and PRESERVES the real cause on the chain —
  *         a consumer can machine-distinguish "not logged in" from a malfunction a retry would fix
  *         (a caller-must-fix ConstraintError, exit 2, over a server malfunction). the profile is passed as an
@@ -71,7 +71,7 @@ export const exportAwsCredentialsFromSsoProfile = (
       ) as string;
     } catch (error) {
       throw new ConstraintError(
-        `failed to export aws credentials from sso profile '${input.profile}'. run: aws sso login --profile ${input.profile}`,
+        `failed to export aws credentials from sso profile '${input.profile}'. run: rhx keyrack unlock --owner ehmpath --env test`,
         // a catch binds `unknown` under strictest, and `cause` is typed `Error`; narrow, never
         // cast, so a non-Error throw is re-homed into an Error rather than dropped
         { cause: error instanceof Error ? error : new Error(String(error)) },

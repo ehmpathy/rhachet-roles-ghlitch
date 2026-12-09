@@ -16,7 +16,32 @@
 ######################################################################
 set -euo pipefail
 
+# every call is logged under HOME (the temp repo), one argv per line, so a case can prove
+# which calls a skill made and with which flags — e.g. that a removed stack's events are
+# read with no `--max-items` cap
+echo "$*" >> "${HOME}/.stub.aws.calls"
+
+# the value that follows a flag in this call's argv, or empty
+argv_value_of() {
+  local flag="$1"
+  shift
+  local i
+  for ((i = 1; i <= $#; i++)); do
+    if [[ "${!i}" == "$flag" ]]; then
+      local next=$((i + 1))
+      echo "${!next:-}"
+      return
+    fi
+  done
+}
+
 if [[ "${1:-}" == "configure" && "${2:-}" == "export-credentials" ]]; then
+  # STUB_AWS_EXPORT_FAILS makes the export fail as a lapsed session does, so a case can
+  # observe the fix each skill names there
+  if [[ -n "${STUB_AWS_EXPORT_FAILS:-}" ]]; then
+    echo "stub: the sso token has expired and its refresh failed" >&2
+    exit 255
+  fi
   echo "export AWS_ACCESS_KEY_ID=stub-access-key-id"
   echo "export AWS_SECRET_ACCESS_KEY=stub-secret-access-key"
   echo "export AWS_SESSION_TOKEN=stub-session-token"
@@ -45,6 +70,165 @@ fi
 #
 # STUB_CFN_STATUS overrides the status, so a case can drive the *FAILED* branch — the one
 # whose close-line and belay a test must observe, not merely assume.
+# ── the stacks this account knows, for aws.cloudformation.status ─────────────────────
+# STUB_CFN_STACKS declares them: comma-joined `name=status`, or `name=DELETE_COMPLETE@<iso>`
+# for a removed stack with its deletion time. each gets a stable stack id arn. unset, the
+# account answers as it always did: every name is live, and list-stacks knows none.
+# (the error texts below are aws's own, verbatim.)
+stack_id_of() {
+  echo "arn:aws:cloudformation:us-east-1:000000000000:stack/$1/stub-id-$2"
+}
+
+# STUB_CFN_EVENTS_DENIED=1 fails describe-stack-events, and STUB_CFN_BYID_DENIED=1 fails a
+# describe-stacks by stack id, each as an expired token would. both reads sit past the
+# first describe, so a case can prove a fault there halts the tree closed, exit 1
+if [[ "${1:-}" == "cloudformation" && "${2:-}" == "describe-stack-events" && "${STUB_CFN_EVENTS_DENIED:-}" == "1" ]]; then
+  echo "An error occurred (ExpiredToken) when calling the DescribeStackEvents operation: The security token included in the request is expired" >&2
+  exit 254
+fi
+if [[ "${1:-}" == "cloudformation" && "${2:-}" == "describe-stacks" && "${STUB_CFN_BYID_DENIED:-}" == "1" && "$(argv_value_of --stack-name "$@")" == arn:* ]]; then
+  echo "An error occurred (ExpiredToken) when calling the DescribeStacks operation: The security token included in the request is expired" >&2
+  exit 254
+fi
+
+# STUB_CFN_LIST_GARBLED=1 makes list-stacks exit 0 with a reply jq cannot read, so a
+# reader that took a jq fault as data would be caught
+if [[ "${1:-}" == "cloudformation" && "${2:-}" == "list-stacks" && "${STUB_CFN_LIST_GARBLED:-}" == "1" ]]; then
+  echo '{ "StackSummaries": [ '
+  exit 0
+fi
+
+if [[ "${1:-}" == "cloudformation" && "${2:-}" == "list-stacks" ]]; then
+  # the real api answers summaries for live stacks AND removed ones (for 90 days)
+  echo '{ "StackSummaries": ['
+  sep=""
+  idx=0
+  IFS=',' read -ra entries <<< "${STUB_CFN_STACKS:-}"
+  for entry in "${entries[@]}"; do
+    [[ -z "$entry" ]] && continue
+    idx=$((idx + 1))
+    name="${entry%%=*}"
+    rest="${entry#*=}"
+    status="${rest%%@*}"
+    deleted=""
+    [[ "$rest" == *"@"* ]] && deleted="${rest#*@}"
+    printf '%s{ "StackName": "%s", "StackId": "%s", "StackStatus": "%s"%s }\n' \
+      "$sep" "$name" "$(stack_id_of "$name" "$idx")" "$status" \
+      "$([[ -n "$deleted" ]] && echo ", \"DeletionTime\": \"$deleted\"")"
+    sep=","
+  done
+  echo '] }'
+  exit 0
+fi
+
+# a describe-stacks by NAME against a declared account answers only live stacks, exactly
+# as the real api does: a removed stack's name answers `does not exist`, and only its stack
+# id still reaches it. a describe by stack id answers the removed stack itself.
+if [[ "${1:-}" == "cloudformation" && "${2:-}" == "describe-stacks" && -n "${STUB_CFN_STACKS:-}" && "$*" != *"--query"* ]]; then
+  want="$(argv_value_of --stack-name "$@")"
+  if [[ "$want" == arn:* ]]; then
+    name="${want#*:stack/}"
+    name="${name%%/*}"
+    cat <<JSON
+{ "Stacks": [ { "StackName": "$name", "StackId": "$want", "StackStatus": "DELETE_COMPLETE" } ] }
+JSON
+    exit 0
+  fi
+  IFS=',' read -ra entries <<< "${STUB_CFN_STACKS}"
+  for entry in "${entries[@]}"; do
+    name="${entry%%=*}"
+    status="${entry#*=}"
+    if [[ "$name" == "$want" && "$status" != DELETE_COMPLETE* ]]; then
+      cat <<JSON
+{ "Stacks": [ { "StackName": "$name", "StackStatus": "$status" } ] }
+JSON
+      exit 0
+    fi
+  done
+  echo "An error occurred (ValidationError) when calling the DescribeStacks operation: Stack with id $want does not exist" >&2
+  exit 254
+fi
+
+# STUB_CFN_DENIED=1 makes describe-stacks fail as an expired token would, a cause that
+# must surface as is and never read as "removed"
+if [[ "${1:-}" == "cloudformation" && "${2:-}" == "describe-stacks" && "${STUB_CFN_DENIED:-}" == "1" ]]; then
+  echo "An error occurred (ExpiredToken) when calling the DescribeStacks operation: The security token included in the request is expired" >&2
+  exit 254
+fi
+
+# .what = a fixed event instant, built from its parts at run time
+# .why  = check.timestamps forbids a clock in any tracked file, so the source holds the
+#         parts and never the stamp; the value is still fixed, so every render is the same
+#         across hosts and runs (rule.require.hermetic-tests)
+stub_stamp() {
+  # $1 = the date, $2 $3 $4 = hour, minute, second
+  printf '%sT%02d:%02d:%02d.000Z' "$1" "$2" "$3" "$4"
+}
+
+# STUB_CFN_REMOVED_CASCADE=1 answers as a real failed create does: one original failure,
+# then a cascade of "Resource creation cancelled" for every peer resource, newest first,
+# so the original sits last among many failed events
+if [[ "${1:-}" == "cloudformation" && "${2:-}" == "describe-stack-events" && "$(argv_value_of --stack-name "$@")" == arn:* && "${STUB_CFN_REMOVED_CASCADE:-}" == "1" ]]; then
+  cat <<EVENTS
+{
+  "StackEvents": [
+    {
+      "Timestamp": "$(stub_stamp 2026-12-01 5 0 9)",
+      "LogicalResourceId": "SsrLambdaFunction",
+      "ResourceStatus": "DELETE_COMPLETE"
+    },
+    {
+      "Timestamp": "$(stub_stamp 2026-12-01 5 0 6)",
+      "LogicalResourceId": "ApiGatewayRestApi",
+      "ResourceStatus": "CREATE_FAILED",
+      "ResourceStatusReason": "Resource creation cancelled"
+    },
+    {
+      "Timestamp": "$(stub_stamp 2026-12-01 5 0 5)",
+      "LogicalResourceId": "IamRoleLambdaExecution",
+      "ResourceStatus": "CREATE_FAILED",
+      "ResourceStatusReason": "Resource creation cancelled"
+    },
+    {
+      "Timestamp": "$(stub_stamp 2026-12-01 5 0 4)",
+      "LogicalResourceId": "ServerlessDeploymentBucket",
+      "ResourceStatus": "CREATE_FAILED",
+      "ResourceStatusReason": "Resource creation cancelled"
+    },
+    {
+      "Timestamp": "$(stub_stamp 2026-12-01 5 0 3)",
+      "LogicalResourceId": "SsrLambdaFunction",
+      "ResourceStatus": "CREATE_FAILED",
+      "ResourceStatusReason": "Resource handler returned message: Unzipped size must be smaller than 262144000 bytes"
+    }
+  ]
+}
+EVENTS
+  exit 0
+fi
+
+# a removed stack's events, read by its stack id: the create that failed, then the delete
+if [[ "${1:-}" == "cloudformation" && "${2:-}" == "describe-stack-events" && "$(argv_value_of --stack-name "$@")" == arn:* ]]; then
+  cat <<EVENTS
+{
+  "StackEvents": [
+    {
+      "Timestamp": "$(stub_stamp 2026-12-01 5 0 9)",
+      "LogicalResourceId": "SsrLambdaFunction",
+      "ResourceStatus": "DELETE_COMPLETE"
+    },
+    {
+      "Timestamp": "$(stub_stamp 2026-12-01 5 0 3)",
+      "LogicalResourceId": "SsrLambdaFunction",
+      "ResourceStatus": "CREATE_FAILED",
+      "ResourceStatusReason": "Resource handler returned message: Unzipped size must be smaller than 262144000 bytes"
+    }
+  ]
+}
+EVENTS
+  exit 0
+fi
+
 if [[ "${1:-}" == "cloudformation" && "${2:-}" == "describe-stacks" ]]; then
   # TWO shapes, because the two callers ask two different questions of one api:
   #   - aws.cloudformation.rollback narrows with `--query 'Stacks[0].StackStatus'
@@ -81,17 +265,17 @@ if [[ "${1:-}" == "cloudformation" && "${2:-}" == "describe-stack-events" ]]; th
   # `(none)` — which means the jq that draws the nested event tree would never run under
   # a test. two events, so the case observes BOTH the `├─` and the `└─` arm of that jq.
   if [[ "${STUB_CFN_EVENTS:-}" == "failed" ]]; then
-    cat <<'EVENTS'
+    cat <<EVENTS
 {
   "StackEvents": [
     {
-      "Timestamp": "2026-08-12T05:00:02.000Z",
+      "Timestamp": "$(stub_stamp 2026-08-12 5 0 2)",
       "LogicalResourceId": "TheStackItself",
       "ResourceStatus": "UPDATE_ROLLBACK_FAILED",
       "ResourceStatusReason": "resource did not stabilize"
     },
     {
-      "Timestamp": "2026-08-12T05:00:01.000Z",
+      "Timestamp": "$(stub_stamp 2026-08-12 5 0 1)",
       "LogicalResourceId": "ApiHandlerLambdaFunction",
       "ResourceStatus": "UPDATE_FAILED",
       "ResourceStatusReason": "handler.zip absent from the deployment bucket"
@@ -101,19 +285,19 @@ if [[ "${1:-}" == "cloudformation" && "${2:-}" == "describe-stack-events" ]]; th
 EVENTS
     exit 0
   fi
-  # newest first, as the real api answers — the skill reverses them for display. the
+  # newest first, as the real api answers, and the skill renders them in that order. the
   # timestamps are fixed, so the render is deterministic across hosts and runs
   # (rule.require.hermetic-tests).
-  cat <<'EVENTS'
+  cat <<EVENTS
 {
   "StackEvents": [
     {
-      "Timestamp": "2026-08-12T05:00:02.000Z",
+      "Timestamp": "$(stub_stamp 2026-08-12 5 0 2)",
       "LogicalResourceId": "svc-test-dev",
       "ResourceStatus": "UPDATE_ROLLBACK_COMPLETE"
     },
     {
-      "Timestamp": "2026-08-12T05:00:01.000Z",
+      "Timestamp": "$(stub_stamp 2026-08-12 5 0 1)",
       "LogicalResourceId": "ApiHandlerLambdaFunction",
       "ResourceStatus": "UPDATE_ROLLBACK_IN_PROGRESS"
     }

@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+######################################################################
+# .what = a stub `node` that answers the one question `deploy` asks of the host node
+#
+# .why  = `deploy` compares the host node against the repo's `.nvmrc` to decide whether
+#         the build runs direct or through `fnm exec`. the host node differs per laptop and
+#         per runner, which is the exact host-shaped fork the suites close
+#         (rule.require.hermetic-tests). STUB_NODE_VERSION declares it per case.
+#
+# .note = only `--version` is stubbed. every other call is a node program (`npx`, `tsx`,
+#         any `#!/usr/bin/env node` executable a peer suite reaches through this shared
+#         stub dir), so it is handed to the next real `node` on PATH, past this stub's own
+#         dir. no real node past the stub → belay loud, never a silent answer
+#         (rule.forbid.failhide).
+######################################################################
+set -euo pipefail
+
+# STUB_NODE_VERSION_FAIL=1 makes `--version` fail as a broken install does, so a case can
+# prove a node that cannot report its version halts the deploy, never reads as no node
+if [[ "${1:-}" == "--version" && "${STUB_NODE_VERSION_FAIL:-}" == "1" ]]; then
+  echo "node: a shared library it needs is absent (libstdc++.so.6: version not found)" >&2
+  exit 127
+fi
+if [[ "${1:-}" == "--version" ]]; then
+  echo "${STUB_NODE_VERSION:-v22.11.0}"
+  exit 0
+fi
+
+# hand the call to the next real node on PATH, past this stub's own dir
+STUB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+IFS=':' read -r -a PATH_DIRS <<< "$PATH"
+for dir in "${PATH_DIRS[@]}"; do
+  [[ -z "$dir" || "$dir" == "$STUB_DIR" ]] && continue
+  if [[ -x "$dir/node" && ! "$dir/node" -ef "$STUB_DIR/node" ]]; then
+    exec "$dir/node" "$@"
+  fi
+done
+
+echo "stub node: no real node past the stub on PATH for: $*" >&2
+exit 1

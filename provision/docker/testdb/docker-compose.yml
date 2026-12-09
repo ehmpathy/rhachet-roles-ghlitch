@@ -1,4 +1,6 @@
-version: '3'
+# the project name is pinned: unnamed, compose names the project after this dir
+# (`testdb`), which every repo's testdb shares, so a `down` in one repo removes another's
+name: ghlitch-testdb
 services:
   postgres:
     image: postgres:15

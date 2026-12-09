@@ -37,8 +37,8 @@ this rule forbids every shape that smuggles a provider assumption into the skill
 - **a provider-specific assert breaks unrelated callers.** a check for `AWS_PROFILE` fails a
   github-only wish that holds a perfectly good `GITHUB_TOKEN`. the caller is blocked on a
   credential their run never needed, by a check that claims to be about credentials in general
-- **provider-specific error text misdirects.** "absent aws session" sends a caller to
-  `aws sso login` when their real gap was a github token. that is
+- **provider-specific error text misdirects.** "absent aws session" sends a caller to fix an
+  aws session when their real gap was a github token. that is
   `rule.require.errors-name-the-fix` broken at the root: the error names a fix for a problem the
   caller does not have
 - **the provider set grows.** aws and github are the two in front of us today;
@@ -73,7 +73,7 @@ if [[ -z "${AWS_PROFILE:-}" && -z "${AWS_ACCESS_KEY_ID:-}" ]]; then
 fi
 
 # 👎 error text presumes the provider
-echo "   └─ fix: run aws sso login, then re-run" >&2
+echo "   └─ fix: refresh your aws session, then re-run" >&2
 
 # 👎 output line presumes the provider
 echo "   ├─ identity: profile $AWS_PROFILE"

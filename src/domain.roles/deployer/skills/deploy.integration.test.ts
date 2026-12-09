@@ -5,6 +5,8 @@ import {
   PATH_WITHOUT_RHX,
 } from '@src/domain.roles/.test/runRoleSkill';
 
+import { mkdirSync, realpathSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
 import {
   DEPLOYER_FIXTURE,
   runDeployerSkill,
@@ -19,22 +21,79 @@ import {
  *         the header split this branch applied could have broken any of them unseen.
  */
 
-const setupRepo = (input: { slug: string }): string =>
+const setupRepo = (input: {
+  slug: string;
+  // the `.nvmrc` fixture to place at the repo root, by its asset suffix; absent → none
+  nvmrc?: string;
+  // which prep deploy command the repo's package.json declares; the prior practice's
+  // `deploy:dev` by default, so the cases written before gap 5 keep their path.
+  // `absent` places no package.json at all; `unparseable` places one that is not json;
+  // `deploy-noprod` declares a prep command and no `deploy:prod`
+  declares?:
+    | 'deploy-dev'
+    | 'deploy-prep'
+    | 'deploy-both'
+    | 'deploy-none'
+    | 'deploy-noprod'
+    | 'unparseable'
+    | 'absent';
+  // false places the repo outside git, so no repo root can be read; true by default
+  git?: boolean;
+}): string =>
   genTempDir({
     slug: input.slug,
-    git: true,
+    git: input.git ?? true,
     symlink: [
       { at: 'node_modules', to: 'node_modules' },
       { at: '.agent/keyrack.yml', to: `${DEPLOYER_FIXTURE}/keyrack.yml` },
-      { at: 'package.json', to: `${DEPLOYER_FIXTURE}/package.json` },
+      ...(input.declares === 'absent'
+        ? []
+        : [
+            {
+              at: 'package.json',
+              to: `${DEPLOYER_FIXTURE}/package.${input.declares ?? 'deploy-dev'}.json`,
+            },
+          ]),
+      ...(input.nvmrc
+        ? [{ at: '.nvmrc', to: `${DEPLOYER_FIXTURE}/nvmrc.${input.nvmrc}` }]
+        : []),
     ],
   });
+
+/**
+ * .what = run deploy past the credential read, with the stub bin first on PATH
+ * .why  = the node choice only matters once a deploy command runs, so each node case
+ *         must reach the payload. `withoutFnm` drops the fnm stub from the staged bin, the
+ *         one host shape where a drift cannot be served (rule.require.hermetic-tests:
+ *         the host's own fnm never leaks in, present or absent).
+ */
+const runDeployWithStubs = (input: {
+  args: string;
+  cwd: string;
+  env?: Record<string, string>;
+  withoutFnm?: boolean;
+}) => {
+  const path = genStubBinPath({ cwd: input.cwd });
+  if (input.withoutFnm) rmSync(join(input.cwd, '.stub.bin', 'fnm'));
+  return runDeployerSkill(
+    { skill: 'deploy.sh', args: input.args, cwd: input.cwd },
+    { env: { PATH: path, ...(input.env ?? {}) } },
+  );
+};
 
 const runDeploy = (input: { args: string; cwd: string }) =>
   runDeployerSkill(
     { skill: 'deploy.sh', args: input.args, cwd: input.cwd },
     { env: { PATH: PATH_WITHOUT_RHX } },
   );
+
+/**
+ * .what = a stdout with each genTempDir root replaced by `<repo>`
+ * .why  = a belay names the repo root it read, and that root is new on every run; a
+ *         snapshot that held it would never match twice
+ */
+const asStdoutMasked = (input: { stdout: string }): string =>
+  input.stdout.replace(/\/\S*?\/\.temp\/[^/\s)]+/g, '<repo>');
 
 /**
  * .what = assert a render that OPENS the header tree also CLOSES it
@@ -45,8 +104,13 @@ const runDeploy = (input: { args: string; cwd: string }) =>
  *         cannot see an absent line, so the invariant is asserted directly.
  */
 const expectHeaderTreeClosed = (out: string): void => {
-  if (!out.includes('⛵ deploy --env')) return; // no tree opened
-  expect(out).toMatch(/\n {3}└─ /);
+  // the header must be there: a render that never opens its tree is itself the regression
+  const headerAt = out.indexOf('⛵ deploy --env');
+  expect(headerAt).toBeGreaterThan(-1);
+
+  // the header's own tree runs to the first blank line; its close must sit inside it
+  const tree = out.slice(headerAt).split('\n\n')[0];
+  expect(tree).toMatch(/\n {3}└─ /);
 };
 
 describe('deploy (contract renders)', () => {
@@ -384,6 +448,656 @@ describe('deploy (contract renders)', () => {
 
       then('the FULL stdout matches snapshot (visual vibecheck)', () => {
         expect(scene.prod.stdout).toMatchSnapshot();
+      });
+    });
+
+    when('[t2] the repo declares no .nvmrc', () => {
+      then('no node line renders and no fnm runs, as before', () => {
+        expect(scene.prep.stdout).not.toContain('node:');
+        expect(scene.prep.stdout).not.toContain('fnm-exec:');
+      });
+    });
+  });
+
+  given('[case7] a repo whose .nvmrc declares v22.21.0', () => {
+    // the deploy must build on the node the repo declares, never the host's. a repo pinned
+    // to one major and built on another dies deep in the build with no fix named (next 12
+    // on node 22: `error:0308010C:digital envelope routines::unsupported`).
+    const scene = useBeforeAll(async () => {
+      const drift = setupRepo({ slug: 'deploy-node-drift', nvmrc: 'v22.21.0' });
+      const noFnm = setupRepo({ slug: 'deploy-node-nofnm', nvmrc: 'v22.21.0' });
+      const match = setupRepo({ slug: 'deploy-node-match', nvmrc: 'v22.21.0' });
+      const offline = setupRepo({
+        slug: 'deploy-node-offline',
+        nvmrc: 'v22.21.0',
+      });
+      const prod = setupRepo({ slug: 'deploy-node-prod', nvmrc: 'v22.21.0' });
+      const broken = setupRepo({
+        slug: 'deploy-node-broken',
+        nvmrc: 'v22.21.0',
+      });
+      runDeployerSkill({
+        skill: 'deploy.uses.sh',
+        args: 'allow --env prod',
+        cwd: prod,
+      });
+      const hostDrift = { STUB_NODE_VERSION: 'v22.11.0' };
+      return {
+        drift: runDeployWithStubs({
+          args: '--env prep',
+          cwd: drift,
+          env: hostDrift,
+        }),
+        noFnm: runDeployWithStubs({
+          args: '--env prep',
+          cwd: noFnm,
+          env: hostDrift,
+          withoutFnm: true,
+        }),
+        match: runDeployWithStubs({
+          args: '--env prep',
+          cwd: match,
+          env: { STUB_NODE_VERSION: 'v22.21.0' },
+        }),
+        offline: runDeployWithStubs({
+          args: '--env prep',
+          cwd: offline,
+          env: { ...hostDrift, STUB_FNM_INSTALL_FAIL: '1' },
+        }),
+        prod: runDeployWithStubs({
+          args: '--env prod',
+          cwd: prod,
+          env: hostDrift,
+        }),
+        broken: runDeployWithStubs({
+          args: '--env prep',
+          cwd: broken,
+          env: { STUB_NODE_VERSION_FAIL: '1' },
+        }),
+      };
+    });
+
+    when('[t8] the node on PATH fails to report its version', () => {
+      then('it exits 1 before any credential or build', () => {
+        expect(scene.broken.exitCode).toBe(1);
+        expect(scene.broken.stderr).toContain('libstdc++.so.6');
+        expect(scene.broken.stdout).not.toContain('export credentials from');
+        expect(scene.broken.stdout).not.toContain('npm-run:');
+      });
+
+      then('the tree closes halted, never read as a host with no node', () => {
+        expect(scene.broken.stdout).toContain(
+          '   └─ halted: node --version failed',
+        );
+        expect(scene.broken.stdout).toContain(
+          '💥 MalfunctionError: the node on PATH failed to report its version (its error is above)',
+        );
+        expect(scene.broken.stdout).not.toContain('the host has no node');
+        expectHeaderTreeClosed(scene.broken.stdout);
+      });
+
+      then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+        expect(scene.broken.stdout).toMatchSnapshot();
+      });
+    });
+
+    when('[t0] the host node is v22.11.0 and fnm is on PATH', () => {
+      then('it exits 0', () => {
+        expect({
+          exitCode: scene.drift.exitCode,
+          stderr: scene.drift.stderr,
+        }).toEqual({ exitCode: 0, stderr: '' });
+      });
+
+      then('the deploy command runs via fnm at v22.21.0', () => {
+        expect(scene.drift.stdout).toContain('fnm-exec: node v22.21.0');
+        expect(scene.drift.stdout).toContain('npm-run: deploy:');
+      });
+
+      then(
+        'stdout names the declared node, its source, and the host node',
+        () => {
+          expect(scene.drift.stdout).toContain(
+            '   ├─ node: v22.21.0 (from .nvmrc; host has v22.11.0, run via fnm)',
+          );
+        },
+      );
+
+      then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+        expect(scene.drift.stdout).toMatchSnapshot();
+      });
+    });
+
+    when('[t2] the host node is v22.11.0 and fnm is absent', () => {
+      then('it is a constraint error (exit 2)', () => {
+        expect(scene.noFnm.exitCode).toBe(2);
+      });
+
+      then('it stops before any credential or build', () => {
+        expect(scene.noFnm.stdout).not.toContain('export credentials from');
+        expect(scene.noFnm.stdout).not.toContain('npm-run:');
+      });
+
+      then('stdout names both versions and the fix', () => {
+        expect(scene.noFnm.stdout).toContain(
+          'the build must run on node v22.21.0 (.nvmrc); the host has v22.11.0',
+        );
+        expect(scene.noFnm.stdout).toContain(
+          'fix: install fnm, or put node v22.21.0 on the PATH',
+        );
+        expectHeaderTreeClosed(scene.noFnm.stdout);
+      });
+
+      then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+        expect(scene.noFnm.stdout).toMatchSnapshot();
+      });
+    });
+
+    when('[t3] the host node is v22.21.0', () => {
+      then('the deploy command runs direct, no fnm', () => {
+        expect(scene.match.exitCode).toBe(0);
+        expect(scene.match.stdout).toContain(
+          '   ├─ node: v22.21.0 (from .nvmrc; host matches)',
+        );
+        expect(scene.match.stdout).not.toContain('fnm-exec:');
+        expect(scene.match.stdout).toContain('npm-run: deploy:');
+      });
+
+      then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+        expect(scene.match.stdout).toMatchSnapshot();
+      });
+    });
+
+    when('[t5] fnm cannot install v22.21.0', () => {
+      then('it exits 1 before any build', () => {
+        expect(scene.offline.exitCode).toBe(1);
+        expect(scene.offline.stdout).not.toContain('npm-run:');
+      });
+
+      then('the tree closes halted, and the fix names fnm install', () => {
+        expect(scene.offline.stdout).toContain(
+          '   └─ halted: fnm could not install node v22.21.0',
+        );
+        expect(scene.offline.stdout).toContain(
+          '💥 MalfunctionError: fnm could not install node v22.21.0 (.nvmrc)',
+        );
+        expect(scene.offline.stdout).toContain(
+          'fix: fnm install v22.21.0, then retry',
+        );
+      });
+
+      then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+        expect(scene.offline.stdout).toMatchSnapshot();
+      });
+    });
+
+    when('[t7] the same drifted host, with --env prod and the grant', () => {
+      then('npm run deploy:prod runs via fnm at v22.21.0', () => {
+        expect(scene.prod.exitCode).toBe(0);
+        expect(scene.prod.stdout).toContain('fnm-exec: node v22.21.0');
+        expect(scene.prod.stdout).toContain('npm-run: deploy:prod');
+      });
+
+      then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+        expect(scene.prod.stdout).toMatchSnapshot();
+      });
+    });
+  });
+
+  given(
+    '[case9] deploy --env prep runs the prep command the repo declares',
+    () => {
+      // the current practice names its prep deploy `deploy:prep` (svc-app-usage-events); the
+      // prior one `deploy:dev`. a hardcoded `deploy:dev` failed on every upgraded repo with
+      // `ERR_PNPM_NO_SCRIPT`, so the verb reads the command table instead.
+      const scene = useBeforeAll(async () => {
+        const prep = setupRepo({
+          slug: 'deploy-cmd-prep',
+          declares: 'deploy-prep',
+        });
+        const dev = setupRepo({
+          slug: 'deploy-cmd-dev',
+          declares: 'deploy-dev',
+        });
+        const both = setupRepo({
+          slug: 'deploy-cmd-both',
+          declares: 'deploy-both',
+        });
+        const none = setupRepo({
+          slug: 'deploy-cmd-none',
+          declares: 'deploy-none',
+        });
+        const absent = setupRepo({
+          slug: 'deploy-cmd-absent',
+          declares: 'absent',
+        });
+        const unparseable = setupRepo({
+          slug: 'deploy-cmd-unparseable',
+          declares: 'unparseable',
+        });
+        const noprod = setupRepo({
+          slug: 'deploy-cmd-noprod',
+          declares: 'deploy-noprod',
+        });
+        runDeployerSkill({
+          skill: 'deploy.uses.sh',
+          args: 'allow --env prod',
+          cwd: noprod,
+        });
+        const ungit = setupRepo({ slug: 'deploy-cmd-ungit', git: false });
+        return {
+          noprod: runDeployWithStubs({ args: '--env prod', cwd: noprod }),
+          ungit: runDeployWithStubs({ args: '--env prep', cwd: ungit }),
+          prep: runDeployWithStubs({ args: '--env prep', cwd: prep }),
+          dev: runDeployWithStubs({ args: '--env prep', cwd: dev }),
+          both: runDeployWithStubs({ args: '--env prep', cwd: both }),
+          none: runDeployWithStubs({ args: '--env prep', cwd: none }),
+          absent: runDeployWithStubs({ args: '--env prep', cwd: absent }),
+          unparseable: runDeployWithStubs({
+            args: '--env prep',
+            cwd: unparseable,
+          }),
+        };
+      });
+
+      when('[t0] the repo declares deploy:prep', () => {
+        then('npm run deploy:prep runs', () => {
+          expect(scene.prep.exitCode).toBe(0);
+          expect(scene.prep.stdout).toContain('npm-run: deploy:prep');
+          expect(scene.prep.stdout).toContain(
+            '   ├─ command: deploy:prep (declared in package.json)',
+          );
+        });
+
+        then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+          expect(scene.prep.stdout).toMatchSnapshot();
+        });
+      });
+
+      when('[t1] the repo declares only deploy:dev', () => {
+        then('npm run deploy:dev runs', () => {
+          expect(scene.dev.exitCode).toBe(0);
+          expect(scene.dev.stdout).toContain('npm-run: deploy:dev');
+        });
+
+        then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+          expect(scene.dev.stdout).toMatchSnapshot();
+        });
+      });
+
+      when('[t2] the repo declares both (F02)', () => {
+        then('deploy:prep wins', () => {
+          expect(scene.both.exitCode).toBe(0);
+          expect(scene.both.stdout).toContain('npm-run: deploy:prep');
+          expect(scene.both.stdout).not.toContain('npm-run: deploy:dev');
+        });
+
+        then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+          expect(scene.both.stdout).toMatchSnapshot();
+        });
+      });
+
+      when('[t3] the repo declares neither (F04)', () => {
+        then(
+          'it is a constraint error (exit 2) before any credential read',
+          () => {
+            expect(scene.none.exitCode).toBe(2);
+            expect(scene.none.stdout).not.toContain('export credentials from');
+            expect(scene.none.stdout).not.toContain('npm-run:');
+          },
+        );
+
+        then('the belay names both commands and the fix', () => {
+          expect(scene.none.stdout).toContain(
+            'package.json declares no prep deploy command',
+          );
+          expect(scene.none.stdout).toContain(
+            'fix: add a `deploy:prep` command (or `deploy:dev` on the prior practice)',
+          );
+          expectHeaderTreeClosed(scene.none.stdout);
+        });
+
+        then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+          expect(scene.none.stdout).toMatchSnapshot();
+        });
+      });
+
+      when('[t4] the repo holds no package.json at its root', () => {
+        // a raw jq "could not open file" under set -e would leave the tree open and name no fix
+        then(
+          'it belays (exit 2) before credentials, the tree closed, the fix named',
+          () => {
+            expect(scene.absent.exitCode).toBe(2);
+            expect(scene.absent.stdout).not.toContain(
+              'export credentials from',
+            );
+            expect(scene.absent.stdout).toContain(
+              '   └─ blocked: no prep deploy command',
+            );
+            expect(scene.absent.stdout).toContain(
+              '✋ ConstraintError: no package.json at the repo root',
+            );
+            expectHeaderTreeClosed(scene.absent.stdout);
+          },
+        );
+
+        then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+          expect(
+            asStdoutMasked({ stdout: scene.absent.stdout }),
+          ).toMatchSnapshot();
+        });
+      });
+
+      when('[t5] the repo holds a package.json that is not json', () => {
+        // jq's parse error exits 5 under set -e: no semantic code, the tree left open
+        then(
+          'it belays (exit 2) before credentials, the tree closed, the fix named',
+          () => {
+            expect(scene.unparseable.exitCode).toBe(2);
+            expect(scene.unparseable.stdout).not.toContain(
+              'export credentials from',
+            );
+            expect(scene.unparseable.stdout).toContain(
+              '   └─ blocked: no prep deploy command',
+            );
+            expect(scene.unparseable.stdout).toContain(
+              '✋ ConstraintError: package.json at the repo root is not valid json',
+            );
+            expectHeaderTreeClosed(scene.unparseable.stdout);
+          },
+        );
+
+        then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+          expect(
+            asStdoutMasked({ stdout: scene.unparseable.stdout }),
+          ).toMatchSnapshot();
+        });
+      });
+
+      when(
+        '[t6] a prod deploy, where package.json declares no deploy:prod',
+        () => {
+          // the run names `deploy:prod` as the command it read; a run that never read it
+          // would print a claim the repo does not back, then fail inside npm
+          then(
+            'it belays (exit 2) before credentials, the tree closed, the fix named',
+            () => {
+              expect(scene.noprod.exitCode).toBe(2);
+              expect(scene.noprod.stdout).not.toContain(
+                'export credentials from',
+              );
+              expect(scene.noprod.stdout).not.toContain('npm-run:');
+              expect(scene.noprod.stdout).toContain(
+                '   └─ blocked: no prod deploy command',
+              );
+              expect(scene.noprod.stdout).toContain(
+                '✋ ConstraintError: package.json declares no prod deploy command',
+              );
+              expect(scene.noprod.stdout).toContain(
+                'fix: add a `deploy:prod` command',
+              );
+              expectHeaderTreeClosed(scene.noprod.stdout);
+            },
+          );
+
+          then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+            expect(scene.noprod.stdout).toMatchSnapshot();
+          });
+        },
+      );
+
+      when('[t7] the deploy runs outside any git repo', () => {
+        // a bare `git rev-parse` under set -e would exit 128 with the tree left open
+        then('it belays (exit 2), the tree closed, the fix named', () => {
+          expect(scene.ungit.exitCode).toBe(2);
+          expect(scene.ungit.stdout).toContain(
+            '   └─ blocked: not inside a service repo',
+          );
+          expect(scene.ungit.stdout).toContain(
+            '✋ ConstraintError: deploy must run from inside the service repo',
+          );
+          expect(scene.ungit.stdout).toContain(
+            'fix: cd into the service repo, then retry',
+          );
+          expectHeaderTreeClosed(scene.ungit.stdout);
+        });
+
+        then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+          expect(scene.ungit.stdout).toMatchSnapshot();
+        });
+      });
+    },
+  );
+
+  given(
+    '[case8] a partial .nvmrc is matched at a segment boundary (F01)',
+    () => {
+      const scene = useBeforeAll(async () => {
+        const major = setupRepo({ slug: 'deploy-node-major', nvmrc: '22' });
+        const minor = setupRepo({ slug: 'deploy-node-minor', nvmrc: '22.2' });
+        return {
+          major: runDeployWithStubs({
+            args: '--env prep',
+            cwd: major,
+            env: { STUB_NODE_VERSION: 'v22.11.0' },
+          }),
+          minor: runDeployWithStubs({
+            args: '--env prep',
+            cwd: minor,
+            env: { STUB_NODE_VERSION: 'v22.21.0' },
+          }),
+        };
+      });
+
+      when('[t0] .nvmrc is `22` and the host is v22.11.0', () => {
+        then('the host satisfies it, so no fnm runs', () => {
+          expect(scene.major.exitCode).toBe(0);
+          expect(scene.major.stdout).toContain(
+            '   ├─ node: 22 (from .nvmrc; host matches)',
+          );
+          expect(scene.major.stdout).not.toContain('fnm-exec:');
+        });
+
+        then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+          expect(scene.major.stdout).toMatchSnapshot();
+        });
+      });
+
+      when('[t1] .nvmrc is `22.2` and the host is v22.21.0', () => {
+        then('22.21 is not 22.2, so the drift runs via fnm', () => {
+          // a bare prefix test would read `22.21.0` as a match for `22.2`; only a match at
+          // the segment boundary keeps the two apart
+          expect(scene.minor.exitCode).toBe(0);
+          expect(scene.minor.stdout).toContain('fnm-exec: node 22.2');
+        });
+
+        then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+          expect(scene.minor.stdout).toMatchSnapshot();
+        });
+      });
+    },
+  );
+
+  given('[case10] an alias .nvmrc (`lts/*`) is always handed to fnm', () => {
+    // an alias names no version this skill can compare, so no host node ever satisfies it:
+    // fnm alone can expand it. with no fnm, the drift belays like any other.
+    const scene = useBeforeAll(async () => {
+      const withFnm = setupRepo({ slug: 'deploy-node-alias', nvmrc: 'lts' });
+      const sansFnm = setupRepo({
+        slug: 'deploy-node-alias-nofnm',
+        nvmrc: 'lts',
+      });
+      return {
+        withFnm: runDeployWithStubs({
+          args: '--env prep',
+          cwd: withFnm,
+          env: { STUB_NODE_VERSION: 'v22.11.0' },
+        }),
+        sansFnm: runDeployWithStubs({
+          args: '--env prep',
+          cwd: sansFnm,
+          env: { STUB_NODE_VERSION: 'v22.11.0' },
+          withoutFnm: true,
+        }),
+      };
+    });
+
+    when('[t0] fnm is on PATH', () => {
+      then('the deploy runs via fnm at the alias', () => {
+        expect(scene.withFnm.exitCode).toBe(0);
+        expect(scene.withFnm.stdout).toContain(
+          '   ├─ node: lts/* (from .nvmrc; host has v22.11.0, run via fnm)',
+        );
+        expect(scene.withFnm.stdout).toContain('fnm-exec: node lts/*');
+      });
+
+      then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+        expect(scene.withFnm.stdout).toMatchSnapshot();
+      });
+    });
+
+    when('[t1] fnm is absent', () => {
+      then(
+        'it belays (exit 2) and names the alias, the host node, and the fix',
+        () => {
+          expect(scene.sansFnm.exitCode).toBe(2);
+          expect(scene.sansFnm.stdout).toContain(
+            'the build must run on node lts/* (.nvmrc); the host has v22.11.0',
+          );
+          expect(scene.sansFnm.stdout).toContain(
+            'fix: install fnm, or put node lts/* on the PATH',
+          );
+          expect(scene.sansFnm.stdout).not.toContain('export credentials from');
+        },
+      );
+
+      then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+        expect(scene.sansFnm.stdout).toMatchSnapshot();
+      });
+    });
+  });
+
+  given('[case12] the deploy is called from a subdirectory of the repo', () => {
+    // package.json and .nvmrc are read at the git root, so the command must run there too
+    const scene = useBeforeAll(async () => {
+      const dir = setupRepo({ slug: 'deploy-from-subdir' });
+      const subdir = join(dir, 'src', 'deep');
+      mkdirSync(subdir, { recursive: true });
+      return {
+        root: realpathSync(dir),
+        result: runDeployWithStubs({
+          args: '--env prep',
+          cwd: subdir,
+          env: { STUB_NPM_ECHO_CWD: '1' },
+        }),
+      };
+    });
+
+    when('[t0] --env prep is run from src/deep', () => {
+      then('the deploy command runs at the git root', () => {
+        expect(scene.result.exitCode).toBe(0);
+        // the whole line: the subdir path starts with the root path, so a prefix proves naught
+        expect(scene.result.stdout).toContain(`npm-cwd: ${scene.root}\n`);
+      });
+    });
+  });
+
+  given('[case13] a prod belay on a repo read spends no prod use', () => {
+    // the gate decrements a quota grant (and revokes it at zero); every pure read of the
+    // repo runs before it, so a belay there must leave the one granted use in place
+    const scene = useBeforeAll(async () => {
+      const run = (input: {
+        slug: string;
+        declares: 'deploy-noprod' | 'deploy-dev';
+        nvmrc?: string;
+      }): {
+        deploy: ReturnType<typeof runDeploy>;
+        after: ReturnType<typeof runDeployerSkill>;
+      } => {
+        const dir = setupRepo({
+          slug: input.slug,
+          declares: input.declares,
+          nvmrc: input.nvmrc,
+        });
+        runDeployerSkill({
+          skill: 'deploy.uses.sh',
+          args: 'set --quant 1 --env prod',
+          cwd: dir,
+        });
+        const deploy = runDeploy({ args: '--env prod', cwd: dir });
+        const after = runDeployerSkill({
+          skill: 'uses._.check.sh',
+          args: '--meter deploy.uses --env prod',
+          cwd: dir,
+        });
+        return { deploy, after };
+      };
+      return {
+        noProd: run({ slug: 'deploy-quota-noprod', declares: 'deploy-noprod' }),
+        emptyNvmrc: run({
+          slug: 'deploy-quota-empty-nvmrc',
+          declares: 'deploy-dev',
+          nvmrc: 'empty',
+        }),
+      };
+    });
+
+    when('[t0] package.json declares no deploy:prod', () => {
+      then('the deploy belays (exit 2) before the gate', () => {
+        expect(scene.noProd.deploy.exitCode).toBe(2);
+        expect(scene.noProd.deploy.stdout).not.toContain('check the gate...');
+      });
+
+      then('the granted use is still there to spend', () => {
+        expect(scene.noProd.after.exitCode).toBe(0);
+      });
+    });
+
+    when('[t1] the .nvmrc is empty', () => {
+      then('the deploy belays (exit 2) before the gate', () => {
+        expect(scene.emptyNvmrc.deploy.exitCode).toBe(2);
+        expect(scene.emptyNvmrc.deploy.stdout).not.toContain(
+          'check the gate...',
+        );
+      });
+
+      then('the granted use is still there to spend', () => {
+        expect(scene.emptyNvmrc.after.exitCode).toBe(0);
+      });
+    });
+  });
+
+  given('[case11] an .nvmrc that holds only whitespace', () => {
+    // an empty declaration names no node: fnm must never receive an empty version
+    const scene = useBeforeAll(async () => {
+      const dir = setupRepo({ slug: 'deploy-node-empty', nvmrc: 'empty' });
+      return runDeployWithStubs({
+        args: '--env prep',
+        cwd: dir,
+        env: { STUB_NODE_VERSION: 'v22.11.0' },
+      });
+    });
+
+    when('[t0] the deploy reads it', () => {
+      then(
+        'it belays (exit 2) and names the fix, before any credential read',
+        () => {
+          expect(scene.exitCode).toBe(2);
+          expect(scene.stdout).toContain('.nvmrc declares no node');
+          expect(scene.stdout).toContain(
+            'write one node version into .nvmrc (e.g. 18.20.4), or delete it',
+          );
+          expect(scene.stdout).not.toContain('fnm-exec:');
+          expect(scene.stdout).not.toContain('export credentials from');
+        },
+      );
+
+      then('the open tree is closed before the belay', () => {
+        expectHeaderTreeClosed(scene.stdout);
+      });
+
+      then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+        expect(scene.stdout).toMatchSnapshot();
       });
     });
   });

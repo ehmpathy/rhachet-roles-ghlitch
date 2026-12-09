@@ -117,9 +117,10 @@ require_val() {
   fi
 }
 
-# get git root and skill dir
-GIT_ROOT=$(git rev-parse --show-toplevel 2>/dev/null || echo ".")
-SKILL_DIR="$GIT_ROOT/src/domain.roles/operator/skills"
+# reach the operator peers (use.rds.capacity, _.nest.sh) PACKAGE-relatively, via
+# BASH_SOURCE — never through `git rev-parse --show-toplevel`, which resolves to the
+# CONSUMER's repo root, where this package's source tree does not exist.
+SKILL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../operator/skills" && pwd)"
 
 # parse args
 WHICH=""
@@ -381,7 +382,10 @@ run_sub_bucket "   │  " "$SKILL_DIR/use.rds.capacity.sh" --env "$ENV" || exit 
 # keyrack in CI regardless of --auth.
 if [[ -z "${AWS_ACCESS_KEY_ID:-}" ]]; then
   AWS_PROFILE=$(rhx keyrack get --owner ehmpath --env "$ENV" --key AWS_PROFILE --value)
-  eval "$(aws configure export-credentials --profile "$AWS_PROFILE" --format env)"
+  # captured first: an `eval` of a failed substitution returns 0, so a lapsed session would
+  # run on with no credentials; the capture halts here under set -e, the aws error visible
+  AWS_CREDS="$(aws configure export-credentials --profile "$AWS_PROFILE" --format env)"
+  eval "$AWS_CREDS"
   unset AWS_PROFILE AWS_DEFAULT_PROFILE 2>/dev/null || true
 fi
 

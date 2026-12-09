@@ -10,6 +10,10 @@ usage:
 
 options:
   --env    environment: prep or prod
+
+reads, from the repo root:
+  package.json  prep runs deploy:prep, else deploy:dev; prod runs deploy:prod
+  .nvmrc        the build runs on this node: the host's when it fits, else via fnm
 "
 `;
 
@@ -65,6 +69,7 @@ exports[`deploy (contract renders) given: [case4] a non-prod deploy skips the ga
 
 ⛵ deploy --env prep
    ├─ env: prep
+   ├─ command: deploy:dev (declared in package.json)
    └─ halted: absent credentials
 
 🐈 wet paws...
@@ -80,6 +85,7 @@ exports[`deploy (contract renders) given: [case5] the prod gate decides whether 
 
 ⛵ deploy --env prod
    ├─ env: prod
+   ├─ command: deploy:prod (declared in package.json)
    ├─ check the gate...
    │  ├─
    │  │
@@ -105,6 +111,7 @@ exports[`deploy (contract renders) given: [case5] the prod gate decides whether 
 
 ⛵ deploy --env prod
    ├─ env: prod
+   ├─ command: deploy:prod (declared in package.json)
    ├─ check the gate...
    │  ├─
    │  │
@@ -119,6 +126,7 @@ exports[`deploy (contract renders) given: [case6] the serverless deploy is FRAME
 
 ⛵ deploy --env prep
    ├─ env: prep
+   ├─ command: deploy:dev (declared in package.json)
    ├─ export credentials from: stub-aws-profile
    ├─ access: prep
    └─ eyes on target...
@@ -141,6 +149,7 @@ exports[`deploy (contract renders) given: [case6] the serverless deploy is FRAME
 
 ⛵ deploy --env prod
    ├─ env: prod
+   ├─ command: deploy:prod (declared in package.json)
    ├─ check the gate...
    │  ├─
    │  │
@@ -162,5 +171,407 @@ exports[`deploy (contract renders) given: [case6] the serverless deploy is FRAME
 
 ⛵ deploy --env prod
    └─ deployed to prod
+"
+`;
+
+exports[`deploy (contract renders) given: [case7] a repo whose .nvmrc declares v22.21.0 when: [t0] the host node is v22.11.0 and fnm is on PATH then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+⛵ deploy --env prep
+   ├─ env: prep
+   ├─ command: deploy:dev (declared in package.json)
+   ├─ install node v22.21.0 via fnm...
+   │  ├─
+   │  │
+   │  │  fnm: installed node v22.21.0
+   │  │
+   │  └─
+   ├─ node: v22.21.0 (from .nvmrc; host has v22.11.0, run via fnm)
+   ├─ export credentials from: stub-aws-profile
+   ├─ access: prep
+   └─ eyes on target...
+      ├─
+      │
+      │  fnm-exec: node v22.21.0
+      │  serverless: deploy underway
+      │  npm-run: deploy:dev
+      │
+      └─
+
+🐈 smooth sailin!
+
+⛵ deploy --env prep
+   └─ deployed to prep
+"
+`;
+
+exports[`deploy (contract renders) given: [case7] a repo whose .nvmrc declares v22.21.0 when: [t2] the host node is v22.11.0 and fnm is absent then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+⛵ deploy --env prep
+   ├─ env: prep
+   ├─ command: deploy:dev (declared in package.json)
+   └─ blocked: node drift
+
+🐈 belay that...
+
+✋ ConstraintError: the build must run on node v22.21.0 (.nvmrc); the host has v22.11.0
+   └─ fix: install fnm, or put node v22.21.0 on the PATH
+"
+`;
+
+exports[`deploy (contract renders) given: [case7] a repo whose .nvmrc declares v22.21.0 when: [t3] the host node is v22.21.0 then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+⛵ deploy --env prep
+   ├─ env: prep
+   ├─ command: deploy:dev (declared in package.json)
+   ├─ node: v22.21.0 (from .nvmrc; host matches)
+   ├─ export credentials from: stub-aws-profile
+   ├─ access: prep
+   └─ eyes on target...
+      ├─
+      │
+      │  serverless: deploy underway
+      │  npm-run: deploy:dev
+      │
+      └─
+
+🐈 smooth sailin!
+
+⛵ deploy --env prep
+   └─ deployed to prep
+"
+`;
+
+exports[`deploy (contract renders) given: [case7] a repo whose .nvmrc declares v22.21.0 when: [t5] fnm cannot install v22.21.0 then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+⛵ deploy --env prep
+   ├─ env: prep
+   ├─ command: deploy:dev (declared in package.json)
+   ├─ install node v22.21.0 via fnm...
+   │  ├─
+   │  │
+   │  │  error: can't download the requested node version v22.21.0: network unreachable
+   │  │
+   │  └─
+   └─ halted: fnm could not install node v22.21.0
+
+🐈 wet paws...
+
+💥 MalfunctionError: fnm could not install node v22.21.0 (.nvmrc)
+   └─ fix: fnm install v22.21.0, then retry
+"
+`;
+
+exports[`deploy (contract renders) given: [case7] a repo whose .nvmrc declares v22.21.0 when: [t7] the same drifted host, with --env prod and the grant then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+⛵ deploy --env prod
+   ├─ env: prod
+   ├─ command: deploy:prod (declared in package.json)
+   ├─ check the gate...
+   │  ├─
+   │  │
+   │  │  🦺 deploy.uses --env prod
+   │  │     └─ authorized via local unlimited grant
+   │  │
+   │  └─
+   ├─ install node v22.21.0 via fnm...
+   │  ├─
+   │  │
+   │  │  fnm: installed node v22.21.0
+   │  │
+   │  └─
+   ├─ node: v22.21.0 (from .nvmrc; host has v22.11.0, run via fnm)
+   ├─ export credentials from: stub-aws-profile
+   ├─ access: prod
+   └─ eyes on target...
+      ├─
+      │
+      │  fnm-exec: node v22.21.0
+      │  serverless: deploy underway
+      │  npm-run: deploy:prod
+      │
+      └─
+
+🐈 smooth sailin!
+
+⛵ deploy --env prod
+   └─ deployed to prod
+"
+`;
+
+exports[`deploy (contract renders) given: [case7] a repo whose .nvmrc declares v22.21.0 when: [t8] the node on PATH fails to report its version then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+⛵ deploy --env prep
+   ├─ env: prep
+   ├─ command: deploy:dev (declared in package.json)
+   └─ halted: node --version failed
+
+🐈 wet paws...
+
+💥 MalfunctionError: the node on PATH failed to report its version (its error is above)
+   └─ fix: repair the node on PATH (try: node --version), then retry
+"
+`;
+
+exports[`deploy (contract renders) given: [case8] a partial .nvmrc is matched at a segment boundary (F01) when: [t0] .nvmrc is \`22\` and the host is v22.11.0 then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+⛵ deploy --env prep
+   ├─ env: prep
+   ├─ command: deploy:dev (declared in package.json)
+   ├─ node: 22 (from .nvmrc; host matches)
+   ├─ export credentials from: stub-aws-profile
+   ├─ access: prep
+   └─ eyes on target...
+      ├─
+      │
+      │  serverless: deploy underway
+      │  npm-run: deploy:dev
+      │
+      └─
+
+🐈 smooth sailin!
+
+⛵ deploy --env prep
+   └─ deployed to prep
+"
+`;
+
+exports[`deploy (contract renders) given: [case8] a partial .nvmrc is matched at a segment boundary (F01) when: [t1] .nvmrc is \`22.2\` and the host is v22.21.0 then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+⛵ deploy --env prep
+   ├─ env: prep
+   ├─ command: deploy:dev (declared in package.json)
+   ├─ install node 22.2 via fnm...
+   │  ├─
+   │  │
+   │  │  fnm: installed node 22.2
+   │  │
+   │  └─
+   ├─ node: 22.2 (from .nvmrc; host has v22.21.0, run via fnm)
+   ├─ export credentials from: stub-aws-profile
+   ├─ access: prep
+   └─ eyes on target...
+      ├─
+      │
+      │  fnm-exec: node 22.2
+      │  serverless: deploy underway
+      │  npm-run: deploy:dev
+      │
+      └─
+
+🐈 smooth sailin!
+
+⛵ deploy --env prep
+   └─ deployed to prep
+"
+`;
+
+exports[`deploy (contract renders) given: [case9] deploy --env prep runs the prep command the repo declares when: [t0] the repo declares deploy:prep then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+⛵ deploy --env prep
+   ├─ env: prep
+   ├─ command: deploy:prep (declared in package.json)
+   ├─ export credentials from: stub-aws-profile
+   ├─ access: prep
+   └─ eyes on target...
+      ├─
+      │
+      │  serverless: deploy underway
+      │  npm-run: deploy:prep
+      │
+      └─
+
+🐈 smooth sailin!
+
+⛵ deploy --env prep
+   └─ deployed to prep
+"
+`;
+
+exports[`deploy (contract renders) given: [case9] deploy --env prep runs the prep command the repo declares when: [t1] the repo declares only deploy:dev then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+⛵ deploy --env prep
+   ├─ env: prep
+   ├─ command: deploy:dev (declared in package.json)
+   ├─ export credentials from: stub-aws-profile
+   ├─ access: prep
+   └─ eyes on target...
+      ├─
+      │
+      │  serverless: deploy underway
+      │  npm-run: deploy:dev
+      │
+      └─
+
+🐈 smooth sailin!
+
+⛵ deploy --env prep
+   └─ deployed to prep
+"
+`;
+
+exports[`deploy (contract renders) given: [case9] deploy --env prep runs the prep command the repo declares when: [t2] the repo declares both (F02) then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+⛵ deploy --env prep
+   ├─ env: prep
+   ├─ command: deploy:prep (declared in package.json)
+   ├─ export credentials from: stub-aws-profile
+   ├─ access: prep
+   └─ eyes on target...
+      ├─
+      │
+      │  serverless: deploy underway
+      │  npm-run: deploy:prep
+      │
+      └─
+
+🐈 smooth sailin!
+
+⛵ deploy --env prep
+   └─ deployed to prep
+"
+`;
+
+exports[`deploy (contract renders) given: [case9] deploy --env prep runs the prep command the repo declares when: [t3] the repo declares neither (F04) then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+⛵ deploy --env prep
+   ├─ env: prep
+   └─ blocked: no prep deploy command
+
+🐈 belay that...
+
+✋ ConstraintError: package.json declares no prep deploy command
+   ├─ checked: deploy:prep, deploy:dev
+   └─ fix: add a \`deploy:prep\` command (or \`deploy:dev\` on the prior practice)
+"
+`;
+
+exports[`deploy (contract renders) given: [case9] deploy --env prep runs the prep command the repo declares when: [t4] the repo holds no package.json at its root then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+⛵ deploy --env prep
+   ├─ env: prep
+   └─ blocked: no prep deploy command
+
+🐈 belay that...
+
+✋ ConstraintError: no package.json at the repo root (<repo>)
+   ├─ checked: deploy:prep, deploy:dev
+   └─ fix: run from the service repo whose package.json declares one of deploy:prep, deploy:dev
+"
+`;
+
+exports[`deploy (contract renders) given: [case9] deploy --env prep runs the prep command the repo declares when: [t5] the repo holds a package.json that is not json then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+⛵ deploy --env prep
+   ├─ env: prep
+   └─ blocked: no prep deploy command
+
+🐈 belay that...
+
+✋ ConstraintError: package.json at the repo root is not valid json (the jq error is above)
+   └─ fix: repair <repo>/package.json, then retry
+"
+`;
+
+exports[`deploy (contract renders) given: [case9] deploy --env prep runs the prep command the repo declares when: [t6] a prod deploy, where package.json declares no deploy:prod then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+⛵ deploy --env prod
+   ├─ env: prod
+   └─ blocked: no prod deploy command
+
+🐈 belay that...
+
+✋ ConstraintError: package.json declares no prod deploy command
+   ├─ checked: deploy:prod
+   └─ fix: add a \`deploy:prod\` command
+"
+`;
+
+exports[`deploy (contract renders) given: [case9] deploy --env prep runs the prep command the repo declares when: [t7] the deploy runs outside any git repo then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+⛵ deploy --env prep
+   ├─ env: prep
+   └─ blocked: not inside a service repo
+
+🐈 belay that...
+
+✋ ConstraintError: deploy must run from inside the service repo (git found no repo root here)
+   └─ fix: cd into the service repo, then retry
+"
+`;
+
+exports[`deploy (contract renders) given: [case10] an alias .nvmrc (\`lts/*\`) is always handed to fnm when: [t0] fnm is on PATH then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+⛵ deploy --env prep
+   ├─ env: prep
+   ├─ command: deploy:dev (declared in package.json)
+   ├─ install node lts/* via fnm...
+   │  ├─
+   │  │
+   │  │  fnm: installed node lts/*
+   │  │
+   │  └─
+   ├─ node: lts/* (from .nvmrc; host has v22.11.0, run via fnm)
+   ├─ export credentials from: stub-aws-profile
+   ├─ access: prep
+   └─ eyes on target...
+      ├─
+      │
+      │  fnm-exec: node lts/*
+      │  serverless: deploy underway
+      │  npm-run: deploy:dev
+      │
+      └─
+
+🐈 smooth sailin!
+
+⛵ deploy --env prep
+   └─ deployed to prep
+"
+`;
+
+exports[`deploy (contract renders) given: [case10] an alias .nvmrc (\`lts/*\`) is always handed to fnm when: [t1] fnm is absent then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+⛵ deploy --env prep
+   ├─ env: prep
+   ├─ command: deploy:dev (declared in package.json)
+   └─ blocked: node drift
+
+🐈 belay that...
+
+✋ ConstraintError: the build must run on node lts/* (.nvmrc); the host has v22.11.0
+   └─ fix: install fnm, or put node lts/* on the PATH
+"
+`;
+
+exports[`deploy (contract renders) given: [case11] an .nvmrc that holds only whitespace when: [t0] the deploy reads it then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+⛵ deploy --env prep
+   ├─ env: prep
+   ├─ command: deploy:dev (declared in package.json)
+   └─ blocked: empty .nvmrc
+
+🐈 belay that...
+
+✋ ConstraintError: the repo's .nvmrc declares no node
+   └─ fix: write one node version into .nvmrc (e.g. 18.20.4), or delete it to build on the host node
 "
 `;

@@ -12,6 +12,10 @@ options:
   --env      environment: test, prep, or prod
   --approve  auto-approve terraform apply (no prompt)
 
+pin check:
+  the root's required_version must admit the terraform on PATH, judged from the
+  root dir (so a tfenv .terraform-version there counts) before any credential export
+
 examples:
   rhx provision.terraform init --env prep
   rhx provision.terraform plan --env prep
@@ -152,6 +156,7 @@ exports[`provision.terraform (contract renders) given: [case5] the prod gate dec
 ⛵ provision.terraform --env prod apply
    ├─ env: prod
    ├─ cmd: terraform apply
+   ├─ dir: prod
    ├─ check the gate...
    │  ├─
    │  │
@@ -178,6 +183,7 @@ exports[`provision.terraform (contract renders) given: [case5] the prod gate dec
 ⛵ provision.terraform --env prod apply
    ├─ env: prod
    ├─ cmd: terraform apply
+   ├─ dir: prod
    ├─ check the gate...
    │  ├─
    │  │
@@ -210,6 +216,7 @@ exports[`provision.terraform (contract renders) given: [case6] a writer subcomma
 ⛵ provision.terraform --env prod taint
    ├─ env: prod
    ├─ cmd: terraform taint
+   ├─ dir: prod
    ├─ check the gate...
    │  ├─
    │  │
@@ -252,5 +259,281 @@ exports[`provision.terraform (contract renders) given: [case7] the terraform run
 
 ⛵ provision.terraform --env prep plan
    └─ provisioned
+"
+`;
+
+exports[`provision.terraform (contract renders) given: [case8] a root that requires terraform >= 1.7 when: [t0] PATH terraform is 1.9.8 then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+⛵ provision.terraform --env prep plan
+   ├─ env: prep
+   ├─ cmd: terraform plan
+   ├─ dir: prep
+   ├─ terraform: 1.9.8 (admits >= 1.7, from versions.tf)
+   ├─ export credentials from: stub-aws-profile
+   └─ run terraform...
+      ├─
+      │
+      │  Terraform used the selected providers to generate the plan below.
+      │
+      │  Plan: 0 to add, 0 to change, 0 to destroy.
+      │  terraform-argv: plan
+      │
+      └─
+
+🐈 smooth sailin!
+
+⛵ provision.terraform --env prep plan
+   └─ provisioned
+"
+`;
+
+exports[`provision.terraform (contract renders) given: [case8] a root that requires terraform >= 1.7 when: [t1] PATH terraform is 0.14.11 then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+⛵ provision.terraform --env prep plan
+   ├─ env: prep
+   ├─ cmd: terraform plan
+   ├─ dir: prep
+   └─ blocked: terraform not admitted by the root's pin
+
+🐈 belay that...
+
+✋ ConstraintError: terraform 0.14.11 on PATH does not admit the root's required_version >= 1.7
+   ├─ pin: >= 1.7 (provision/aws/environments/prep/versions.tf)
+   ├─ found: 0.14.11 (terraform on PATH)
+   └─ fix: put a terraform that admits >= 1.7 on the PATH (tfenv: check for a stale .terraform-version, then tfenv install)
+"
+`;
+
+exports[`provision.terraform (contract renders) given: [case8] a root that requires terraform >= 1.7 when: [t2] PATH holds no terraform then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+⛵ provision.terraform --env prep plan
+   ├─ env: prep
+   ├─ cmd: terraform plan
+   ├─ dir: prep
+   └─ blocked: no terraform on PATH
+
+🐈 belay that...
+
+✋ ConstraintError: no terraform on PATH; the root's required_version is >= 1.7
+   ├─ pin: >= 1.7 (provision/aws/environments/prep/versions.tf)
+   ├─ found: none (no terraform on PATH)
+   └─ fix: put a terraform that admits >= 1.7 on the PATH (tfenv: check for a stale .terraform-version, then tfenv install)
+"
+`;
+
+exports[`provision.terraform (contract renders) given: [case8] a root that requires terraform >= 1.7 when: [t3] PATH terraform is 0.12.31, older than \`version -json\` then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+⛵ provision.terraform --env prep plan
+   ├─ env: prep
+   ├─ cmd: terraform plan
+   ├─ dir: prep
+   └─ blocked: terraform not admitted by the root's pin
+
+🐈 belay that...
+
+✋ ConstraintError: terraform 0.12.31 on PATH does not admit the root's required_version >= 1.7
+   ├─ pin: >= 1.7 (provision/aws/environments/prep/versions.tf)
+   ├─ found: 0.12.31 (terraform on PATH)
+   └─ fix: put a terraform that admits >= 1.7 on the PATH (tfenv: check for a stale .terraform-version, then tfenv install)
+"
+`;
+
+exports[`provision.terraform (contract renders) given: [case9] a root whose pin has a ceiling (~> 1.7) when: [t0] PATH terraform is 2.1.0 then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+⛵ provision.terraform --env prep plan
+   ├─ env: prep
+   ├─ cmd: terraform plan
+   ├─ dir: prep
+   └─ blocked: terraform not admitted by the root's pin
+
+🐈 belay that...
+
+✋ ConstraintError: terraform 2.1.0 on PATH does not admit the root's required_version ~> 1.7
+   ├─ pin: ~> 1.7 (provision/aws/environments/prep/versions.tf)
+   ├─ found: 2.1.0 (terraform on PATH)
+   └─ fix: put a terraform that admits ~> 1.7 on the PATH (tfenv: check for a stale .terraform-version, then tfenv install)
+"
+`;
+
+exports[`provision.terraform (contract renders) given: [case10] a root whose pin is outside terraform's grammar when: [t0] PATH terraform is 1.9.8 then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+⛵ provision.terraform --env prep plan
+   ├─ env: prep
+   ├─ cmd: terraform plan
+   ├─ dir: prep
+   └─ blocked: unreadable terraform pin
+
+🐈 belay that...
+
+✋ ConstraintError: the root's required_version is outside terraform's grammar
+   ├─ pin: approx 1.7 (provision/aws/environments/prep/versions.tf)
+   └─ fix: write each clause as <op> <version>, op one of = != > >= < <= ~>
+"
+`;
+
+exports[`provision.terraform (contract renders) given: [case11] a root whose pin is split across two .tf files when: [t0] PATH terraform 1.8.0 meets both pins then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+⛵ provision.terraform --env prep plan
+   ├─ env: prep
+   ├─ cmd: terraform plan
+   ├─ dir: prep
+   ├─ terraform: 1.8.0 (admits < 1.9; >= 1.7, from main.tf, versions.tf)
+   ├─ export credentials from: stub-aws-profile
+   └─ run terraform...
+      ├─
+      │
+      │  Terraform used the selected providers to generate the plan below.
+      │
+      │  Plan: 0 to add, 0 to change, 0 to destroy.
+      │  terraform-argv: plan
+      │
+      └─
+
+🐈 smooth sailin!
+
+⛵ provision.terraform --env prep plan
+   └─ provisioned
+"
+`;
+
+exports[`provision.terraform (contract renders) given: [case11] a root whose pin is split across two .tf files when: [t1] PATH terraform 1.9.8 meets one pin and not the other then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+⛵ provision.terraform --env prep plan
+   ├─ env: prep
+   ├─ cmd: terraform plan
+   ├─ dir: prep
+   └─ blocked: terraform not admitted by the root's pin
+
+🐈 belay that...
+
+✋ ConstraintError: terraform 1.9.8 on PATH does not admit the root's required_version < 1.9; >= 1.7
+   ├─ pin: < 1.9; >= 1.7 (provision/aws/environments/prep/main.tf, provision/aws/environments/prep/versions.tf)
+   ├─ found: 1.9.8 (terraform on PATH)
+   └─ fix: put a terraform that admits < 1.9; >= 1.7 on the PATH (tfenv: check for a stale .terraform-version, then tfenv install)
+"
+`;
+
+exports[`provision.terraform (contract renders) given: [case12] a read of the pin or the version faults when: [t0] a .tf file of the root cannot be read then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+⛵ provision.terraform --env prep plan
+   ├─ env: prep
+   ├─ cmd: terraform plan
+   ├─ dir: prep
+   └─ halted: unreadable terraform root
+
+🐈 wet paws...
+
+💥 MalfunctionError: could not read the .tf files of provision/aws/environments/prep (the error is above)
+   └─ fix: make the .tf files under provision/aws/environments/prep readable, then retry
+"
+`;
+
+exports[`provision.terraform (contract renders) given: [case12] a read of the pin or the version faults when: [t1] the PATH terraform fails to report its version then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+⛵ provision.terraform --env prep plan
+   ├─ env: prep
+   ├─ cmd: terraform plan
+   ├─ dir: prep
+   └─ halted: terraform version failed
+
+🐈 wet paws...
+
+💥 MalfunctionError: the terraform on PATH failed to report its version (its error is above)
+   └─ fix: repair the terraform on PATH (try: terraform version), then retry
+"
+`;
+
+exports[`provision.terraform (contract renders) given: [case12] a read of the pin or the version faults when: [t2] the PATH terraform reports a version line it cannot parse then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+⛵ provision.terraform --env prep plan
+   ├─ env: prep
+   ├─ cmd: terraform plan
+   ├─ dir: prep
+   └─ halted: terraform version failed
+
+🐈 wet paws...
+
+💥 MalfunctionError: the terraform on PATH failed to report its version (its error is above)
+   └─ fix: repair the terraform on PATH (try: terraform version), then retry
+"
+`;
+
+exports[`provision.terraform (contract renders) given: [case13] a tfenv host whose env dir holds a stale .terraform-version when: [t0] the env dir pins tfenv to 0.14.11 then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+⛵ provision.terraform --env prep plan
+   ├─ env: prep
+   ├─ cmd: terraform plan
+   ├─ dir: prep
+   └─ blocked: terraform not admitted by the root's pin
+
+🐈 belay that...
+
+✋ ConstraintError: terraform 0.14.11 on PATH does not admit the root's required_version >= 1.7
+   ├─ pin: >= 1.7 (provision/aws/environments/prep/versions.tf)
+   ├─ found: 0.14.11 (terraform on PATH)
+   └─ fix: put a terraform that admits >= 1.7 on the PATH (tfenv: check for a stale .terraform-version, then tfenv install)
+"
+`;
+
+exports[`provision.terraform (contract renders) given: [case14] a root that pins required_version in a .tf.json file when: [t0] plan runs against it then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+⛵ provision.terraform --env prep plan
+   ├─ env: prep
+   ├─ cmd: terraform plan
+   ├─ dir: prep
+   └─ blocked: json terraform pin
+
+🐈 belay that...
+
+✋ ConstraintError: the root declares required_version in json, which the pin check cannot read
+   ├─ in: provision/aws/environments/prep/versions.tf.json
+   └─ fix: declare required_version in a .tf file (terraform { required_version = "..." })
+"
+`;
+
+exports[`provision.terraform (contract renders) given: [case15] a tfenv host with no terraform version selected when: [t0] plan runs against the pinned root then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+⛵ provision.terraform --env prep plan
+   ├─ env: prep
+   ├─ cmd: terraform plan
+   ├─ dir: prep
+   └─ blocked: tfenv has no terraform selected
+
+🐈 belay that...
+
+✋ ConstraintError: the terraform on PATH is a tfenv shim with no version to run (its error is above); the root's required_version is >= 1.7
+   ├─ pin: >= 1.7 (provision/aws/environments/prep/versions.tf)
+   └─ fix: tfenv install a version that admits >= 1.7, then tfenv use it (or name it in .terraform-version)
+"
+`;
+
+exports[`provision.terraform (contract renders) given: [case17] a root that declares required_version in a form the pin read cannot parse when: [t0] plan runs against it then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+⛵ provision.terraform --env prep plan
+   ├─ env: prep
+   ├─ cmd: terraform plan
+   ├─ dir: prep
+   └─ blocked: unreadable terraform pin
+
+🐈 belay that...
+
+✋ ConstraintError: the root declares required_version in a form the pin check cannot read
+   ├─ in: provision/aws/environments/prep/versions.tf
+   └─ fix: write it as a double-quoted literal (required_version = ">= 1.7")
 "
 `;

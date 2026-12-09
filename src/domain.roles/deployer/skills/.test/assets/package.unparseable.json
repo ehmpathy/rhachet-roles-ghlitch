@@ -1,0 +1,4 @@
+{
+  "name": "svc-test",
+  "scripts": {
+    "deploy:prep": "echo prep",
