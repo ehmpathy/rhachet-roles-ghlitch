@@ -62,9 +62,15 @@ const runStatus = (input: {
  *         it leaves items under no close — the half-drawn shape a `toContain` cannot see
  *         (rule.require.nest-subskill-output-in-buckets).
  */
-const expectHeaderTreeClosed = (out: string): void => {
-  if (!out.includes('⛵ aws.cloudformation.status --')) return;
-  expect(out).toMatch(/\n {3}└─ /);
+const expectHeaderTreeClosed = (input: { out: string }): void => {
+  // the header must be there: a render that never opens its tree is itself the regression
+  const headerAt = input.out.indexOf('⛵ aws.cloudformation.status --');
+  expect(headerAt).toBeGreaterThan(-1);
+
+  // the header's own tree runs to the first blank line; its close must sit inside it, not
+  // in the belay that follows
+  const tree = input.out.slice(headerAt).split('\n\n')[0];
+  expect(tree).toMatch(/\n {3}└─ /);
 };
 
 /**
@@ -101,7 +107,7 @@ const asTimesMasked = (out: string): string =>
 /**
  * .what = the aws calls a run made, one argv per line, from the stub's log
  */
-const getAwsCalls = (input: { cwd: string }): string[] =>
+const getAllAwsCalls = (input: { cwd: string }): string[] =>
   existsSync(join(input.cwd, '.stub.aws.calls'))
     ? readFileSync(join(input.cwd, '.stub.aws.calls'), 'utf-8')
         .split('\n')
@@ -250,7 +256,7 @@ describe('aws.cloudformation.status (contract renders)', () => {
       });
 
       then('the open tree is closed before the belay', () => {
-        expectHeaderTreeClosed(scene.byEnv.stdout);
+        expectHeaderTreeClosed({ out: scene.byEnv.stdout });
       });
 
       // the close-line word is keyed to the exit code: `halted:` for 1, `blocked:` for 2
@@ -459,7 +465,7 @@ describe('aws.cloudformation.status (contract renders)', () => {
               STUB_CFN_STACKS: 'svc-test-prep=DELETE_COMPLETE@2026-12-01',
             },
           }),
-          calls: () => getAwsCalls({ cwd: one }),
+          calls: () => getAllAwsCalls({ cwd: one }),
         },
         many: {
           result: runStatusWithStubs({
@@ -530,6 +536,10 @@ describe('aws.cloudformation.status (contract renders)', () => {
           'stack/svc-test-prep/stub-id-2',
         );
       });
+
+      then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+        expect(asTimesMasked(scene.many.result.stdout)).toMatchSnapshot();
+      });
     });
   });
 
@@ -554,7 +564,7 @@ describe('aws.cloudformation.status (contract renders)', () => {
           expect(scene.stdout).toContain(
             'hint: check --env, or name the stack with --stack <name>',
           );
-          expectHeaderTreeClosed(scene.stdout);
+          expectHeaderTreeClosed({ out: scene.stdout });
         },
       );
 
@@ -575,7 +585,7 @@ describe('aws.cloudformation.status (contract renders)', () => {
             cwd: dir,
             env: { STUB_CFN_DENIED: '1' },
           }),
-          calls: () => getAwsCalls({ cwd: dir }),
+          calls: () => getAllAwsCalls({ cwd: dir }),
         };
       });
 
@@ -590,7 +600,7 @@ describe('aws.cloudformation.status (contract renders)', () => {
           expect(
             scene.calls().filter((call) => call.includes('list-stacks')),
           ).toEqual([]);
-          expectHeaderTreeClosed(scene.result.stdout);
+          expectHeaderTreeClosed({ out: scene.result.stdout });
         });
 
         then('the FULL stdout matches snapshot (visual vibecheck)', () => {
@@ -609,7 +619,7 @@ describe('aws.cloudformation.status (contract renders)', () => {
           cwd: dir,
           env: { STUB_CFN_STACKS: 'svc-test-prep=UPDATE_COMPLETE' },
         }),
-        calls: () => getAwsCalls({ cwd: dir }),
+        calls: () => getAllAwsCalls({ cwd: dir }),
       };
     });
 
@@ -631,6 +641,10 @@ describe('aws.cloudformation.status (contract renders)', () => {
         expect(eventReads).toEqual([
           'cloudformation describe-stack-events --stack-name svc-test-prep --max-items 50 --output json',
         ]);
+      });
+
+      then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+        expect(asTimesMasked(scene.result.stdout)).toMatchSnapshot();
       });
     });
   });
@@ -664,7 +678,74 @@ describe('aws.cloudformation.status (contract renders)', () => {
             cwd: neither,
             env: { STUB_CFN_STACKS: 'svc-test-other=UPDATE_COMPLETE' },
           }),
+          devRemoved: runStatusWithStubs({
+            args: '--env prep',
+            cwd: setupRepo({ slug: 'cfn-status-prep-dev-removed' }),
+            env: {
+              STUB_CFN_STACKS:
+                'svc-test-prep=UPDATE_COMPLETE,svc-test-dev=DELETE_COMPLETE@2026-12-01',
+            },
+          }),
+          prepRemoved: runStatusWithStubs({
+            args: '--env prep',
+            cwd: setupRepo({ slug: 'cfn-status-prep-prep-removed' }),
+            env: {
+              STUB_CFN_STACKS:
+                'svc-test-dev=UPDATE_COMPLETE,svc-test-prep=DELETE_COMPLETE@2026-12-01',
+            },
+          }),
         };
+      });
+
+      when('[t2] a live -prep beside a removed -dev (F08)', () => {
+        // the removed stage still renders: a crew that moved from `-dev` to `-prep` sees
+        // the old stage's last failure beside the new one, and judges it for themselves
+        then('both branches render, -prep first, -dev read by its stack id', () => {
+          expect(scene.devRemoved.exitCode).toBe(0);
+          const prepAt = scene.devRemoved.stdout.indexOf(
+            '   ├─ stack: svc-test-prep\n',
+          );
+          const devAt = scene.devRemoved.stdout.indexOf(
+            '   ├─ stack: svc-test-dev\n',
+          );
+          expect(prepAt).toBeGreaterThan(-1);
+          expect(devAt).toBeGreaterThan(prepAt);
+          expect(scene.devRemoved.stdout).toContain(
+            '   │  ├─ removed: read by its stack id arn:aws:cloudformation:us-east-1:000000000000:stack/svc-test-dev/',
+          );
+          expect(scene.devRemoved.stdout).toContain(
+            '   └─ svc-test-dev: DELETE_COMPLETE',
+          );
+        });
+
+        then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+          expect(asTimesMasked(scene.devRemoved.stdout)).toMatchSnapshot();
+        });
+
+        then('no line falls outside the tree vocabulary', () => {
+          expectNoStrayLines({ out: scene.devRemoved.stdout, artifact: '⛵' });
+        });
+      });
+
+      when('[t3] a removed -prep beside a live -dev', () => {
+        then('both branches render, -prep first, -prep read by its stack id', () => {
+          expect(scene.prepRemoved.exitCode).toBe(0);
+          const prepAt = scene.prepRemoved.stdout.indexOf(
+            '   ├─ stack: svc-test-prep\n',
+          );
+          const devAt = scene.prepRemoved.stdout.indexOf(
+            '   ├─ stack: svc-test-dev\n',
+          );
+          expect(prepAt).toBeGreaterThan(-1);
+          expect(devAt).toBeGreaterThan(prepAt);
+          expect(scene.prepRemoved.stdout).toContain(
+            '   │  ├─ removed: read by its stack id arn:aws:cloudformation:us-east-1:000000000000:stack/svc-test-prep/',
+          );
+        });
+
+        then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+          expect(asTimesMasked(scene.prepRemoved.stdout)).toMatchSnapshot();
+        });
       });
 
       when('[t4] only the -prep stack is known', () => {
@@ -711,7 +792,7 @@ describe('aws.cloudformation.status (contract renders)', () => {
           expect(scene.neither.stdout).toContain(
             'hint: check --env, or name the stack with --stack <name>',
           );
-          expectHeaderTreeClosed(scene.neither.stdout);
+          expectHeaderTreeClosed({ out: scene.neither.stdout });
         });
 
         then('the FULL stdout matches snapshot (visual vibecheck)', () => {
@@ -720,4 +801,92 @@ describe('aws.cloudformation.status (contract renders)', () => {
       });
     },
   );
+
+  given('[case12] an aws read past the first describe faults', () => {
+    // the first describe is not the only read: a removed stack is read again by its id,
+    // and every stack's events are read. a fault in either must halt with the tree
+    // closed and a semantic exit 1, never a raw aws exit with the tree left open
+    const scene = useBeforeAll(async () => ({
+      events: runStatusWithStubs({
+        args: '--stack svc-test-prep',
+        cwd: setupRepo({ slug: 'cfn-status-events-denied' }),
+        env: {
+          STUB_CFN_STACKS: 'svc-test-prep=UPDATE_COMPLETE',
+          STUB_CFN_EVENTS_DENIED: '1',
+        },
+      }),
+      byId: runStatusWithStubs({
+        args: '--stack svc-test-prep',
+        cwd: setupRepo({ slug: 'cfn-status-byid-denied' }),
+        env: {
+          STUB_CFN_STACKS: 'svc-test-prep=DELETE_COMPLETE@2026-12-01',
+          STUB_CFN_BYID_DENIED: '1',
+        },
+      }),
+    }));
+
+    when('[t0] the event read faults', () => {
+      then('it exits 1, the aws error surfaced, the tree closed', () => {
+        expect(scene.events.exitCode).toBe(1);
+        expect(scene.events.stderr).toContain('ExpiredToken');
+        expect(scene.events.stdout).toContain('   └─ halted: aws error');
+        expect(scene.events.stdout).toContain(
+          '💥 MalfunctionError: describe-stack-events failed for svc-test-prep (the aws error is above)',
+        );
+        expectHeaderTreeClosed({ out: scene.events.stdout });
+      });
+
+      then('no status line prints before the halt', () => {
+        expect(scene.events.stdout).not.toContain('├─ status:');
+      });
+
+      then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+        expect(scene.events.stdout).toMatchSnapshot();
+      });
+    });
+
+    when('[t1] the read of a removed stack by its id faults', () => {
+      then('it exits 1, the aws error surfaced, the tree closed', () => {
+        expect(scene.byId.exitCode).toBe(1);
+        expect(scene.byId.stderr).toContain('ExpiredToken');
+        expect(scene.byId.stdout).toContain(
+          '💥 MalfunctionError: describe-stacks failed for the removed svc-test-prep (the aws error is above)',
+        );
+        expectHeaderTreeClosed({ out: scene.byId.stdout });
+      });
+
+      then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+        expect(scene.byId.stdout).toMatchSnapshot();
+      });
+    });
+  });
+
+  given('[case13] --env prep, and an aws read faults inside a stack branch', () => {
+    const scene = useBeforeAll(async () =>
+      runStatusWithStubs({
+        args: '--env prep',
+        cwd: setupRepo({ slug: 'cfn-status-prep-events-denied' }),
+        env: {
+          STUB_CFN_STACKS:
+            'svc-test-prep=UPDATE_COMPLETE,svc-test-dev=UPDATE_COMPLETE',
+          STUB_CFN_EVENTS_DENIED: '1',
+        },
+      }),
+    );
+
+    when('[t0] the first branch halts', () => {
+      then('the branch closes, then the root, and the run exits 1', () => {
+        expect(scene.exitCode).toBe(1);
+        expect(scene.stdout).toContain(
+          '   ├─ stack: svc-test-prep\n   │  └─ halted: aws error\n   └─ halted: at stack svc-test-prep\n',
+        );
+        expect(scene.stdout).not.toContain('stack: svc-test-dev');
+        expectHeaderTreeClosed({ out: scene.stdout });
+      });
+
+      then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+        expect(scene.stdout).toMatchSnapshot();
+      });
+    });
+  });
 });

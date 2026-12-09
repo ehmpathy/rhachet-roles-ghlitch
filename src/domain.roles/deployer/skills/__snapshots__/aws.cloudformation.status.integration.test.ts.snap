@@ -154,6 +154,26 @@ exports[`aws.cloudformation.status (contract renders) given: [case7] a stack nam
 "
 `;
 
+exports[`aws.cloudformation.status (contract renders) given: [case7] a stack name with no live stack and removed stacks when: [t1] several removed stacks carry the name then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+⛵ aws.cloudformation.status --stack svc-test-prep
+   ├─ stack: svc-test-prep
+   ├─ eyes on target...
+   ├─ removed: read by its stack id arn:aws:cloudformation:us-east-1:000000000000:stack/svc-test-prep/stub-id-1
+   ├─ status: DELETE_COMPLETE
+   ├─ reason: (none)
+   └─ failed events
+      └─ 2026-12-01 [time] SsrLambdaFunction (CREATE_FAILED)
+         └─ Resource handler returned message: Unzipped size must be smaller than 262144000 bytes
+
+🐈 smooth sailin!
+
+⛵ aws.cloudformation.status --stack svc-test-prep
+   └─ status: DELETE_COMPLETE
+"
+`;
+
 exports[`aws.cloudformation.status (contract renders) given: [case8] a stack name with no live and no removed stack when: [t0] status runs then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
 "🐈 chartin course...
 
@@ -164,8 +184,7 @@ exports[`aws.cloudformation.status (contract renders) given: [case8] a stack nam
 
 🐈 wet paws...
 
-⛵ aws.cloudformation.status --stack svc-test-ghost
-   ├─ no live stack and no removed stack named svc-test-ghost
+💥 MalfunctionError: no live stack and no removed stack named svc-test-ghost
    └─ hint: check --env, or name the stack with --stack <name>
 "
 `;
@@ -180,9 +199,26 @@ exports[`aws.cloudformation.status (contract renders) given: [case9] describe-st
 
 🐈 wet paws...
 
-⛵ aws.cloudformation.status --stack svc-test-prep
-   ├─ describe-stacks failed for svc-test-prep (the aws error is above)
+💥 MalfunctionError: describe-stacks failed for svc-test-prep (the aws error is above)
    └─ hint: check your aws session, e.g. aws sso login
+"
+`;
+
+exports[`aws.cloudformation.status (contract renders) given: [case10] a live stack, named when: [t0] status runs then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+⛵ aws.cloudformation.status --stack svc-test-prep
+   ├─ stack: svc-test-prep
+   ├─ eyes on target...
+   ├─ status: UPDATE_COMPLETE
+   ├─ reason: (none)
+   └─ failed events
+      └─ (none)
+
+🐈 smooth sailin!
+
+⛵ aws.cloudformation.status --stack svc-test-prep
+   └─ status: UPDATE_COMPLETE
 "
 `;
 
@@ -196,11 +232,66 @@ exports[`aws.cloudformation.status (contract renders) given: [case11] --env prep
 
 🐈 wet paws...
 
-⛵ aws.cloudformation.status --env prep
-   ├─ no live stack and no removed stack named
-   │  ├─ svc-test-prep
-   │  └─ svc-test-dev
+💥 MalfunctionError: no live stack and no removed stack named svc-test-prep or svc-test-dev
    └─ hint: check --env, or name the stack with --stack <name>
+"
+`;
+
+exports[`aws.cloudformation.status (contract renders) given: [case11] --env prep reads the prep stacks the repo deployed (F07) when: [t2] a live -prep beside a removed -dev (F08) then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+⛵ aws.cloudformation.status --env prep
+   ├─ env: prep
+   ├─ eyes on target...
+   ├─ prep stacks known: svc-test-prep, svc-test-dev
+   ├─ stack: svc-test-prep
+   │  ├─ status: UPDATE_COMPLETE
+   │  ├─ reason: (none)
+   │  └─ failed events
+   │     └─ (none)
+   ├─ stack: svc-test-dev
+   │  ├─ removed: read by its stack id arn:aws:cloudformation:us-east-1:000000000000:stack/svc-test-dev/stub-id-2
+   │  ├─ status: DELETE_COMPLETE
+   │  ├─ reason: (none)
+   │  └─ failed events
+   │     └─ 2026-12-01 [time] SsrLambdaFunction (CREATE_FAILED)
+   │        └─ Resource handler returned message: Unzipped size must be smaller than 262144000 bytes
+   └─ read: 2 stacks
+
+🐈 smooth sailin!
+
+⛵ aws.cloudformation.status --env prep
+   ├─ svc-test-prep: UPDATE_COMPLETE
+   └─ svc-test-dev: DELETE_COMPLETE
+"
+`;
+
+exports[`aws.cloudformation.status (contract renders) given: [case11] --env prep reads the prep stacks the repo deployed (F07) when: [t3] a removed -prep beside a live -dev then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+⛵ aws.cloudformation.status --env prep
+   ├─ env: prep
+   ├─ eyes on target...
+   ├─ prep stacks known: svc-test-prep, svc-test-dev
+   ├─ stack: svc-test-prep
+   │  ├─ removed: read by its stack id arn:aws:cloudformation:us-east-1:000000000000:stack/svc-test-prep/stub-id-2
+   │  ├─ status: DELETE_COMPLETE
+   │  ├─ reason: (none)
+   │  └─ failed events
+   │     └─ 2026-12-01 [time] SsrLambdaFunction (CREATE_FAILED)
+   │        └─ Resource handler returned message: Unzipped size must be smaller than 262144000 bytes
+   ├─ stack: svc-test-dev
+   │  ├─ status: UPDATE_COMPLETE
+   │  ├─ reason: (none)
+   │  └─ failed events
+   │     └─ (none)
+   └─ read: 2 stacks
+
+🐈 smooth sailin!
+
+⛵ aws.cloudformation.status --env prep
+   ├─ svc-test-prep: DELETE_COMPLETE
+   └─ svc-test-dev: UPDATE_COMPLETE
 "
 `;
 
@@ -249,5 +340,53 @@ exports[`aws.cloudformation.status (contract renders) given: [case11] --env prep
 ⛵ aws.cloudformation.status --env prep
    ├─ svc-test-prep: UPDATE_COMPLETE
    └─ svc-test-dev: UPDATE_COMPLETE
+"
+`;
+
+exports[`aws.cloudformation.status (contract renders) given: [case12] an aws read past the first describe faults when: [t0] the event read faults then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+⛵ aws.cloudformation.status --stack svc-test-prep
+   ├─ stack: svc-test-prep
+   ├─ eyes on target...
+   └─ halted: aws error
+
+🐈 wet paws...
+
+💥 MalfunctionError: describe-stack-events failed for svc-test-prep (the aws error is above)
+   └─ hint: check your aws session, e.g. aws sso login
+"
+`;
+
+exports[`aws.cloudformation.status (contract renders) given: [case12] an aws read past the first describe faults when: [t1] the read of a removed stack by its id faults then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+⛵ aws.cloudformation.status --stack svc-test-prep
+   ├─ stack: svc-test-prep
+   ├─ eyes on target...
+   └─ halted: aws error
+
+🐈 wet paws...
+
+💥 MalfunctionError: describe-stacks failed for the removed svc-test-prep (the aws error is above)
+   └─ hint: check your aws session, e.g. aws sso login
+"
+`;
+
+exports[`aws.cloudformation.status (contract renders) given: [case13] --env prep, and an aws read faults inside a stack branch when: [t0] the first branch halts then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+⛵ aws.cloudformation.status --env prep
+   ├─ env: prep
+   ├─ eyes on target...
+   ├─ prep stacks known: svc-test-prep, svc-test-dev
+   ├─ stack: svc-test-prep
+   │  └─ halted: aws error
+   └─ halted: at stack svc-test-prep
+
+🐈 wet paws...
+
+💥 MalfunctionError: describe-stack-events failed for svc-test-prep (the aws error is above)
+   └─ hint: check your aws session, e.g. aws sso login
 "
 `;

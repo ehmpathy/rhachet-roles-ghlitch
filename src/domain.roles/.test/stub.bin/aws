@@ -73,6 +73,18 @@ stack_id_of() {
   echo "arn:aws:cloudformation:us-east-1:000000000000:stack/$1/stub-id-$2"
 }
 
+# STUB_CFN_EVENTS_DENIED=1 fails describe-stack-events, and STUB_CFN_BYID_DENIED=1 fails a
+# describe-stacks by stack id, each as an expired token would. both reads sit past the
+# first describe, so a case can prove a fault there halts the tree closed, exit 1
+if [[ "${1:-}" == "cloudformation" && "${2:-}" == "describe-stack-events" && "${STUB_CFN_EVENTS_DENIED:-}" == "1" ]]; then
+  echo "An error occurred (ExpiredToken) when calling the DescribeStackEvents operation: The security token included in the request is expired" >&2
+  exit 254
+fi
+if [[ "${1:-}" == "cloudformation" && "${2:-}" == "describe-stacks" && "${STUB_CFN_BYID_DENIED:-}" == "1" && "$(argv_value_of --stack-name "$@")" == arn:* ]]; then
+  echo "An error occurred (ExpiredToken) when calling the DescribeStacks operation: The security token included in the request is expired" >&2
+  exit 254
+fi
+
 if [[ "${1:-}" == "cloudformation" && "${2:-}" == "list-stacks" ]]; then
   # the real api answers summaries for live stacks AND removed ones (for 90 days)
   echo '{ "StackSummaries": ['
