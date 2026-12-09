@@ -121,14 +121,10 @@ const setupRepo = (input: { slug: string; token: string }): string => {
     git: true,
     symlink: [
       { at: 'node_modules', to: 'node_modules' },
-      // provision.database resolves its operator sibling (use.rds.capacity, which
-      // opens the tunnel + awaits capacity) via $GIT_ROOT/src/domain.roles/operator/
-      // skills. the temp repo IS the git root here, so symlink that dir in or the
-      // connectivity step exits 127 (command not found).
-      {
-        at: 'src/domain.roles/operator/skills',
-        to: 'src/domain.roles/operator/skills',
-      },
+      // no `src/domain.roles/operator/skills` here, on purpose: a consumer repo never holds
+      // this package's source tree, so the skill must reach its operator peers
+      // (use.rds.capacity, _.nest.sh) from its own location via BASH_SOURCE. a symlink of
+      // that dir into the temp repo would hide exactly the defect a consumer hits.
     ],
   });
 

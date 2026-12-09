@@ -117,9 +117,10 @@ require_val() {
   fi
 }
 
-# get git root and skill dir
-GIT_ROOT=$(git rev-parse --show-toplevel 2>/dev/null || echo ".")
-SKILL_DIR="$GIT_ROOT/src/domain.roles/operator/skills"
+# reach the operator peers (use.rds.capacity, _.nest.sh) PACKAGE-relatively, via
+# BASH_SOURCE — never through `git rev-parse --show-toplevel`, which resolves to the
+# CONSUMER's repo root, where this package's source tree does not exist.
+SKILL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../operator/skills" && pwd)"
 
 # parse args
 WHICH=""
