@@ -180,24 +180,20 @@ echo "⛵ provision.terraform --env $ENV ${TERRAFORM_ARGS[*]}"
 echo "   ├─ env: $ENV"
 echo "   ├─ cmd: terraform ${TERRAFORM_ARGS[*]}"
 
-# prod gate: only writer subcommands against prod are gated; reads stay open.
-# the read-only allowlist passes through; every other subcommand counts as a
-# writer (fail-closed), so a new mutation verb cannot slip past ungated.
-if [[ "$ENV" == "prod" ]]; then
-  TF_CMD="${TERRAFORM_ARGS[0]}"
-  TF_READONLY=" plan validate show output fmt init get providers version graph "
-  if [[ "$TF_READONLY" != *" $TF_CMD "* ]]; then
-    echo "   ├─ check the gate..."
-    # _or_belay, not `|| exit $?`: a blocked gate must close THIS tree and state the
-    # verdict at column 0, never exit mid-frame and leave the ⛵ tree half-drawn.
-    run_sub_bucket_or_belay "   │  " "⛵ provision.terraform" "blocked at the gate" \
-      bash "$DEPLOYER_SKILL_DIR/uses._.check.sh" --meter provision.uses --env prod
-  fi
+# find repo root and environments directory. outside a git repo there is no root to
+# find the layout under, so say so rather than blame the layout of the cwd
+if ! REPO_ROOT="$(git rev-parse --show-toplevel)"; then
+  echo "   └─ blocked: not in a git repo"
+  echo ""
+  echo "🐈 belay that..."
+  echo ""
+  echo "✋ ConstraintError: provision.terraform runs from inside a git repo (its error is above)"
+  echo "   └─ fix: cd into the repo that holds provision/aws/environments, then retry"
+  exit 2
 fi
-
-# find repo root and environments directory
-REPO_ROOT=$(git rev-parse --show-toplevel 2>/dev/null || echo ".")
-ENVIRONMENTS_DIR="$REPO_ROOT/provision/aws/environments"
+# the layout, declared once: every path this skill prints is relative to the repo root
+ENVIRONMENTS_DIR_REL="provision/aws/environments"
+ENVIRONMENTS_DIR="$REPO_ROOT/$ENVIRONMENTS_DIR_REL"
 
 # map env to directory name
 # for prep: accept either dev/ or prep/ directory (dev is legacy alias)
@@ -274,6 +270,7 @@ echo "   ├─ dir: $ENV_DIR"
 # touched — never deep in terraform init. a root that declares no pin runs as before.
 source "$DEPLOYER_SKILL_DIR/provision.terraform.operations.sh"
 ROOT_DIR="$ENVIRONMENTS_DIR/$ENV_DIR"
+ROOT_DIR_REL="$ENVIRONMENTS_DIR_REL/$ENV_DIR"
 
 # .what = close the open tree as halted, then a self-contained wet-paws belay
 # .why  = a read that faults is the system's to fix, and must never read as "no pin"
@@ -299,15 +296,15 @@ halt_terraform_read() {
 # a json pin is one this check cannot parse; refuse it rather than run as if unpinned
 TF_JSON_PIN_FILES="$(get_all_terraform_root_json_pin_files dir="$ROOT_DIR")" || halt_terraform_read \
   reason='unreadable terraform root' \
-  error="could not read the .tf.json files of provision/aws/environments/$ENV_DIR (the error is above)" \
-  fix="make the .tf.json files under provision/aws/environments/$ENV_DIR readable, then retry"
+  error="could not read the .tf.json files of $ROOT_DIR_REL (the error is above)" \
+  fix="make the .tf.json files under $ROOT_DIR_REL readable, then retry"
 if [[ -n "$TF_JSON_PIN_FILES" ]]; then
   echo "   └─ blocked: json terraform pin"
   echo ""
   echo "🐈 belay that..."
   echo ""
   echo "✋ ConstraintError: the root declares required_version in json, which the pin check cannot read"
-  echo "   ├─ in: provision/aws/environments/$ENV_DIR/$(echo "$TF_JSON_PIN_FILES" | head -n 1)"
+  echo "   ├─ in: $ROOT_DIR_REL/$(echo "$TF_JSON_PIN_FILES" | head -n 1)"
   echo "   └─ fix: declare required_version in a .tf file (terraform { required_version = \"...\" })"
   exit 2
 fi
@@ -316,19 +313,32 @@ fi
 # bash 3.2 a macos host ships
 TF_PINS_TEXT="$(get_all_terraform_root_constraints dir="$ROOT_DIR")" || halt_terraform_read \
   reason='unreadable terraform root' \
-  error="could not read the .tf files of provision/aws/environments/$ENV_DIR (the error is above)" \
-  fix="make the .tf files under provision/aws/environments/$ENV_DIR readable, then retry"
+  error="could not read the .tf files of $ROOT_DIR_REL (the error is above)" \
+  fix="make the .tf files under $ROOT_DIR_REL readable, then retry"
 TF_PIN_ARGS=()
 while IFS= read -r TF_PIN; do
   if [[ -n "$TF_PIN" ]]; then TF_PIN_ARGS+=("pin=$TF_PIN"); fi
 done <<< "$TF_PINS_TEXT"
+TF_FILES_TEXT="$(get_all_terraform_root_constraint_files dir="$ROOT_DIR")" || halt_terraform_read \
+  reason='unreadable terraform root' \
+  error="could not read the .tf files of $ROOT_DIR_REL (the error is above)" \
+  fix="make the .tf files under $ROOT_DIR_REL readable, then retry"
+
+# a file that declares required_version yet yields no pin is a pin this check cannot
+# parse (e.g. not a double-quoted literal); refuse it rather than run as if unpinned
+if [[ -n "$TF_FILES_TEXT" && ${#TF_PIN_ARGS[@]} -eq 0 ]]; then
+  echo "   └─ blocked: unreadable terraform pin"
+  echo ""
+  echo "🐈 belay that..."
+  echo ""
+  echo "✋ ConstraintError: the root declares required_version in a form the pin check cannot read"
+  echo "   ├─ in: $ROOT_DIR_REL/$(echo "$TF_FILES_TEXT" | head -n 1)"
+  echo "   └─ fix: write it as a double-quoted literal (required_version = \">= 1.7\")"
+  exit 2
+fi
 
 # a root with a pin: judge the PATH terraform against it
 if [[ ${#TF_PIN_ARGS[@]} -gt 0 ]]; then
-  TF_FILES_TEXT="$(get_all_terraform_root_constraint_files dir="$ROOT_DIR")" || halt_terraform_read \
-    reason='unreadable terraform root' \
-    error="could not read the .tf files of provision/aws/environments/$ENV_DIR (the error is above)" \
-    fix="make the .tf files under provision/aws/environments/$ENV_DIR readable, then retry"
   TF_FILE_ARGS=()
   while IFS= read -r TF_PIN_FILE; do
     if [[ -n "$TF_PIN_FILE" ]]; then TF_FILE_ARGS+=("file=$TF_PIN_FILE"); fi
@@ -336,7 +346,7 @@ if [[ ${#TF_PIN_ARGS[@]} -gt 0 ]]; then
 
   TF_PIN_LABEL="$(as_terraform_pin_label "${TF_PIN_ARGS[@]}")"
   TF_PIN_FILES_LABEL="$(as_terraform_pin_files_label "${TF_FILE_ARGS[@]}")"
-  TF_PIN_PATHS_LABEL="$(as_terraform_pin_paths_label env_dir="$ENV_DIR" "${TF_FILE_ARGS[@]}")"
+  TF_PIN_PATHS_LABEL="$(as_terraform_pin_paths_label root="$ROOT_DIR_REL" "${TF_FILE_ARGS[@]}")"
   # probed from the root dir terraform will run in: a version manager shim (tfenv) picks its
   # terraform from a `.terraform-version` found upward of the cwd, so a probe from elsewhere
   # would judge a terraform other than the one that runs
@@ -399,6 +409,26 @@ if [[ ${#TF_PIN_ARGS[@]} -gt 0 ]]; then
   fi
 
   echo "   ├─ terraform: $TF_FOUND (admits $TF_PIN_LABEL, from $TF_PIN_FILES_LABEL)"
+fi
+
+# ── prod gate ───────────────────────────────────────────────────────────────────────
+# only writer subcommands against prod are gated; reads stay open. the read-only
+# allowlist passes through; every other subcommand counts as a writer (fail-closed), so
+# a new mutation verb cannot slip past ungated.
+#
+# it runs AFTER every pure read above and BEFORE the credential read and the terraform
+# run: the gate spends a grant use, so a belay a pure read can raise (layout, pin) must
+# fire first, or a refused run burns a use for naught — the same order deploy.sh keeps.
+if [[ "$ENV" == "prod" ]]; then
+  TF_CMD="${TERRAFORM_ARGS[0]}"
+  TF_READONLY=" plan validate show output fmt init get providers version graph "
+  if [[ "$TF_READONLY" != *" $TF_CMD "* ]]; then
+    echo "   ├─ check the gate..."
+    # _or_belay, not `|| exit $?`: a blocked gate must close THIS tree and state the
+    # verdict at column 0, never exit mid-frame and leave the ⛵ tree half-drawn.
+    run_sub_bucket_or_belay "   │  " "⛵ provision.terraform" "blocked at the gate" \
+      bash "$DEPLOYER_SKILL_DIR/uses._.check.sh" --meter provision.uses --env prod
+  fi
 fi
 
 # get AWS profile from keyrack

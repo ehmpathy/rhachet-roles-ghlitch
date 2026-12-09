@@ -19,7 +19,7 @@
 #   is_terraform_path_a_tfenv_shim                         # 0 when the PATH terraform is tfenv's shim
 #   get_one_terraform_pin_verdict found=<v> pin=<c>...     # admitted · refused · unreadable · absent
 #   as_terraform_pin_label pin=<c>...                      # `>= 1.5; >= 1.7`
-#   as_terraform_pin_paths_label env_dir=<d> file=<f>...   # `provision/aws/environments/<d>/<f>, ...`
+#   as_terraform_pin_paths_label root=<r> file=<f>...       # `<r>/<f>, ...`
 #   as_terraform_pin_files_label file=<f>...               # `versions.tf, main.tf`
 #   is_terraform_version_admitted version=<v> pin=<c>...   # 0 admits · 1 refuses · 2 unreadable
 #
@@ -69,7 +69,8 @@ get_all_terraform_root_constraint_files() {
     # skip only the unmatched glob; a broken link or odd entry is read, so it faults loud
     [[ -e "$tf" || -L "$tf" ]] || continue
     found=0
-    # the same line shape the pin read accepts, so the two never disagree on a file
+    # the same line shape the pin read accepts, minus the literal: a file listed here that
+    # yields no pin holds a pin the check cannot parse, and the caller belays on it
     grep -qE '^([^#/]*[{[:space:]])?required_version[[:space:]]*=' "$tf" || found=$?
     (( found == 2 )) && return 1
     (( found == 0 )) && basename "$tf"
@@ -317,17 +318,18 @@ as_terraform_pin_files_label() {
 
 # .what = the repo-relative path of each file that declares a pin, as one label
 # .why  = the belay names where to read or fix the pin, from the repo root a crew stands in
-# reads named args: env_dir=<the root's dir under environments/> file=<a file name, repeatable>
+# .note = the layout is the caller's to know; this library takes the root path as given
+# reads named args: root=<the root's repo-relative path> file=<a file name, repeatable>
 as_terraform_pin_paths_label() {
-  local env_dir='' paths=() arg
+  local root='' paths=() arg
   for arg in "$@"; do
     case "$arg" in
-      env_dir=*) env_dir="${arg#env_dir=}" ;;
+      root=*) root="${arg#root=}" ;;
     esac
   done
   for arg in "$@"; do
     case "$arg" in
-      file=*) paths+=("file=provision/aws/environments/$env_dir/${arg#file=}") ;;
+      file=*) paths+=("file=$root/${arg#file=}") ;;
     esac
   done
   as_terraform_pin_files_label "${paths[@]}"

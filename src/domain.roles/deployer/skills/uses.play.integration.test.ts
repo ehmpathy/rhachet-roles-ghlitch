@@ -103,6 +103,9 @@ const setupRepo = (input: { slug: string }): string =>
       // no operator dir is linked in: each composer reaches its operator peers from its
       // own package path, which case18 proves past the gate
       { at: 'package.json', to: `${FIXTURE}/package.deploy-both.json` },
+      // a prod terraform root with no pin: provision.terraform resolves its root before
+      // the gate, so a repo without one would belay there and never reach the gate
+      { at: 'provision/aws/environments/prod', to: `${FIXTURE}/tf.env` },
     ],
   });
 

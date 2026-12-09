@@ -156,6 +156,7 @@ exports[`provision.terraform (contract renders) given: [case5] the prod gate dec
 ⛵ provision.terraform --env prod apply
    ├─ env: prod
    ├─ cmd: terraform apply
+   ├─ dir: prod
    ├─ check the gate...
    │  ├─
    │  │
@@ -182,6 +183,7 @@ exports[`provision.terraform (contract renders) given: [case5] the prod gate dec
 ⛵ provision.terraform --env prod apply
    ├─ env: prod
    ├─ cmd: terraform apply
+   ├─ dir: prod
    ├─ check the gate...
    │  ├─
    │  │
@@ -214,6 +216,7 @@ exports[`provision.terraform (contract renders) given: [case6] a writer subcomma
 ⛵ provision.terraform --env prod taint
    ├─ env: prod
    ├─ cmd: terraform taint
+   ├─ dir: prod
    ├─ check the gate...
    │  ├─
    │  │
@@ -515,5 +518,22 @@ exports[`provision.terraform (contract renders) given: [case15] a tfenv host wit
 ✋ ConstraintError: the terraform on PATH is a tfenv shim with no version to run (its error is above); the root's required_version is >= 1.7
    ├─ pin: >= 1.7 (provision/aws/environments/prep/versions.tf)
    └─ fix: tfenv install a version that admits >= 1.7, then tfenv use it (or name it in .terraform-version)
+"
+`;
+
+exports[`provision.terraform (contract renders) given: [case17] a root that declares required_version in a form the pin read cannot parse when: [t0] plan runs against it then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+⛵ provision.terraform --env prep plan
+   ├─ env: prep
+   ├─ cmd: terraform plan
+   ├─ dir: prep
+   └─ blocked: unreadable terraform pin
+
+🐈 belay that...
+
+✋ ConstraintError: the root declares required_version in a form the pin check cannot read
+   ├─ in: provision/aws/environments/prep/versions.tf
+   └─ fix: write it as a double-quoted literal (required_version = ">= 1.7")
 "
 `;

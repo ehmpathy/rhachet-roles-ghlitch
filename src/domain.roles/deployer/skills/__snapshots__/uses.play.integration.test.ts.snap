@@ -234,6 +234,7 @@ exports[`uses (deploy.uses + provision.uses prod gate) given: [case11] consumer 
 ⛵ provision.terraform --env prod apply
    ├─ env: prod
    ├─ cmd: terraform apply
+   ├─ dir: prod
    ├─ check the gate...
    │  ├─
    │  │
@@ -609,6 +610,7 @@ exports[`uses (deploy.uses + provision.uses prod gate) given: [case18b] every co
 ⛵ provision.terraform --env prod apply
    ├─ env: prod
    ├─ cmd: terraform apply
+   ├─ dir: prod
    ├─ check the gate...
    │  ├─
    │  │

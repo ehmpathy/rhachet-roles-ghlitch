@@ -13,7 +13,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import {
   DEPLOYER_FIXTURE,
   runDeployerSkill,
@@ -55,7 +55,8 @@ const setupRepo = (input: {
     | 'tf.env.unreadable'
     | 'tf.env.split'
     | 'tf.env.stale-tfenv'
-    | 'tf.env.json-pin';
+    | 'tf.env.json-pin'
+    | 'tf.env.unquoted-pin';
 }): string =>
   genTempDir({
     slug: input.slug,
@@ -1185,6 +1186,150 @@ describe('provision.terraform (contract renders)', () => {
 
       then('the FULL stdout matches snapshot (visual vibecheck)', () => {
         expect(scene.stdout).toMatchSnapshot();
+      });
+    });
+  });
+
+  given('[case16] a prod belay on a pure read spends no prod use', () => {
+    // the gate decrements a quota grant (and revokes it at zero); every pure read of the
+    // root runs before it, so a pin belay must leave the one granted use in place
+    const scene = useBeforeAll(async () => {
+      const run = (input: {
+        slug: string;
+        envFixture: 'tf.env.pinned' | 'tf.env.json-pin';
+      }) => {
+        const dir = setupRepo({
+          slug: input.slug,
+          envDirs: ['prod'],
+          envFixture: input.envFixture,
+        });
+        runDeployerSkill({
+          skill: 'provision.uses.sh',
+          args: 'set --quant 1 --env prod',
+          cwd: dir,
+        });
+        const tf = runDeployerSkill(
+          {
+            skill: 'provision.terraform.sh',
+            args: 'apply --env prod',
+            cwd: dir,
+          },
+          {
+            env: {
+              PATH: genStubBinPath({ cwd: dir }),
+              STUB_TERRAFORM_VERSION: '1.5.7',
+            },
+          },
+        );
+        const after = runDeployerSkill({
+          skill: 'uses._.check.sh',
+          args: '--meter provision.uses --env prod',
+          cwd: dir,
+        });
+        return { tf, after };
+      };
+      return {
+        refused: run({ slug: 'tf-quota-refused', envFixture: 'tf.env.pinned' }),
+        json: run({ slug: 'tf-quota-json', envFixture: 'tf.env.json-pin' }),
+      };
+    });
+
+    when('[t0] the PATH terraform is not admitted by the pin', () => {
+      then('apply belays (exit 2) before the gate', () => {
+        expect(scene.refused.tf.exitCode).toBe(2);
+        expect(scene.refused.tf.stdout).toContain(
+          'blocked: terraform not admitted',
+        );
+        expect(scene.refused.tf.stdout).not.toContain('check the gate...');
+      });
+
+      then('the granted use is still there to spend', () => {
+        expect(scene.refused.after.exitCode).toBe(0);
+      });
+    });
+
+    when('[t1] the pin is declared in json', () => {
+      then('apply belays (exit 2) before the gate', () => {
+        expect(scene.json.tf.exitCode).toBe(2);
+        expect(scene.json.tf.stdout).toContain('blocked: json terraform pin');
+        expect(scene.json.tf.stdout).not.toContain('check the gate...');
+      });
+
+      then('the granted use is still there to spend', () => {
+        expect(scene.json.after.exitCode).toBe(0);
+      });
+    });
+  });
+
+  given(
+    '[case17] a root that declares required_version in a form the pin read cannot parse',
+    () => {
+      // the file read lists a file that declares `required_version =`; the pin read needs a
+      // double-quoted literal. a file listed with no pin parsed must belay, never run unpinned
+      const scene = useBeforeAll(async () => {
+        const dir = setupRepo({
+          slug: 'tf-pin-unquoted',
+          envDirs: ['prep'],
+          envFixture: 'tf.env.unquoted-pin',
+        });
+        return runDeployerSkill(
+          {
+            skill: 'provision.terraform.sh',
+            args: 'plan --env prep',
+            cwd: dir,
+          },
+          {
+            env: {
+              PATH: genStubBinPath({ cwd: dir }),
+              STUB_TERRAFORM_VERSION: '1.9.8',
+            },
+          },
+        );
+      });
+
+      when('[t0] plan runs against it', () => {
+        then('it refuses the pin (exit 2), before terraform runs', () => {
+          expect(scene.exitCode).toBe(2);
+          expect(scene.stdout).toContain(
+            '✋ ConstraintError: the root declares required_version in a form the pin check cannot read',
+          );
+          expect(scene.stdout).toContain(
+            'in: provision/aws/environments/prep/versions.tf',
+          );
+          expect(scene.stdout).not.toContain('terraform-argv:');
+          expect(scene.stdout).not.toContain('export credentials from');
+          expectHeaderTreeClosed(scene.stdout);
+        });
+
+        then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+          expect(scene.stdout).toMatchSnapshot();
+        });
+      });
+    },
+  );
+
+  given('[case18] the verb runs outside a git repo', () => {
+    const scene = useBeforeAll(async () => {
+      // the temp dir may sit inside this repo's tree; git's search bound stops its upward
+      // walk at the parent, so the verb sees no repo at all
+      const dir = genTempDir({ slug: 'tf-no-git-repo' });
+      return runDeployerSkill(
+        { skill: 'provision.terraform.sh', args: 'plan --env prep', cwd: dir },
+        {
+          env: {
+            PATH: PATH_WITHOUT_RHX,
+            GIT_CEILING_DIRECTORIES: dirname(dir),
+          },
+        },
+      );
+    });
+
+    when('[t0] plan runs', () => {
+      then('it belays (exit 2) on the absent repo, not on the layout', () => {
+        expect(scene.exitCode).toBe(2);
+        expect(scene.stdout).toContain('blocked: not in a git repo');
+        expect(scene.stdout).not.toContain('directory not found');
+        expectHeaderTreeClosed(scene.stdout);
       });
     });
   });

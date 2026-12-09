@@ -165,6 +165,48 @@ stub_stamp() {
   printf '%sT%02d:%02d:%02d.000Z' "$1" "$2" "$3" "$4"
 }
 
+# STUB_CFN_REMOVED_CASCADE=1 answers as a real failed create does: one original failure,
+# then a cascade of "Resource creation cancelled" for every peer resource, newest first,
+# so the original sits last among many failed events
+if [[ "${1:-}" == "cloudformation" && "${2:-}" == "describe-stack-events" && "$(argv_value_of --stack-name "$@")" == arn:* && "${STUB_CFN_REMOVED_CASCADE:-}" == "1" ]]; then
+  cat <<EVENTS
+{
+  "StackEvents": [
+    {
+      "Timestamp": "$(stub_stamp 2026-12-01 5 0 9)",
+      "LogicalResourceId": "SsrLambdaFunction",
+      "ResourceStatus": "DELETE_COMPLETE"
+    },
+    {
+      "Timestamp": "$(stub_stamp 2026-12-01 5 0 6)",
+      "LogicalResourceId": "ApiGatewayRestApi",
+      "ResourceStatus": "CREATE_FAILED",
+      "ResourceStatusReason": "Resource creation cancelled"
+    },
+    {
+      "Timestamp": "$(stub_stamp 2026-12-01 5 0 5)",
+      "LogicalResourceId": "IamRoleLambdaExecution",
+      "ResourceStatus": "CREATE_FAILED",
+      "ResourceStatusReason": "Resource creation cancelled"
+    },
+    {
+      "Timestamp": "$(stub_stamp 2026-12-01 5 0 4)",
+      "LogicalResourceId": "ServerlessDeploymentBucket",
+      "ResourceStatus": "CREATE_FAILED",
+      "ResourceStatusReason": "Resource creation cancelled"
+    },
+    {
+      "Timestamp": "$(stub_stamp 2026-12-01 5 0 3)",
+      "LogicalResourceId": "SsrLambdaFunction",
+      "ResourceStatus": "CREATE_FAILED",
+      "ResourceStatusReason": "Resource handler returned message: Unzipped size must be smaller than 262144000 bytes"
+    }
+  ]
+}
+EVENTS
+  exit 0
+fi
+
 # a removed stack's events, read by its stack id: the create that failed, then the delete
 if [[ "${1:-}" == "cloudformation" && "${2:-}" == "describe-stack-events" && "$(argv_value_of --stack-name "$@")" == arn:* ]]; then
   cat <<EVENTS
@@ -243,7 +285,7 @@ if [[ "${1:-}" == "cloudformation" && "${2:-}" == "describe-stack-events" ]]; th
 EVENTS
     exit 0
   fi
-  # newest first, as the real api answers — the skill reverses them for display. the
+  # newest first, as the real api answers, and the skill renders them in that order. the
   # timestamps are fixed, so the render is deterministic across hosts and runs
   # (rule.require.hermetic-tests).
   cat <<EVENTS

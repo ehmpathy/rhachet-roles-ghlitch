@@ -7,7 +7,7 @@ import {
 } from '@src/domain.roles/.test/runRoleSkill';
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { DEPLOYER_FIXTURE, runDeployerSkill } from './.test/runDeployerSkill';
 
 /**
@@ -495,7 +495,16 @@ describe('aws.cloudformation.status (contract renders)', () => {
     const scene = useBeforeAll(async () => {
       const one = setupRepo({ slug: 'cfn-status-removed' });
       const many = setupRepo({ slug: 'cfn-status-removed-many' });
+      const cascade = setupRepo({ slug: 'cfn-status-removed-cascade' });
       return {
+        cascade: runStatusWithStubs({
+          args: '--stack svc-test-prep',
+          cwd: cascade,
+          env: {
+            STUB_CFN_STACKS: 'svc-test-prep=DELETE_COMPLETE@2026-12-01',
+            STUB_CFN_REMOVED_CASCADE: '1',
+          },
+        }),
         one: {
           result: runStatusWithStubs({
             args: '--stack svc-test-prep',
@@ -580,6 +589,36 @@ describe('aws.cloudformation.status (contract renders)', () => {
         expect(asTimesMasked(scene.many.result.stdout)).toMatchSnapshot();
       });
     });
+
+    when(
+      '[t2] the failed create cascaded "Resource creation cancelled" across its peers',
+      () => {
+        // the shape a real failed create leaves: one original failure, buried under a
+        // cancellation per peer. the clamp is order-agnostic on purpose: it asserts the
+        // original is rendered at all, and leaves its place in the list to the
+        // root-cause-first dream, which will reorder it
+        then('the original failure and its reason are rendered', () => {
+          expect(scene.cascade.exitCode).toBe(0);
+          expect(scene.cascade.stdout).toMatch(
+            /SsrLambdaFunction \(CREATE_FAILED\)$/m,
+          );
+          expect(scene.cascade.stdout).toContain(
+            'Resource handler returned message: Unzipped size must be smaller than 262144000 bytes',
+          );
+        });
+
+        then('every cancelled peer is rendered too, none dropped', () => {
+          for (const peer of [
+            'ApiGatewayRestApi',
+            'IamRoleLambdaExecution',
+            'ServerlessDeploymentBucket',
+          ])
+            expect(scene.cascade.stdout).toMatch(
+              new RegExp(`${peer} \\(CREATE_FAILED\\)$`, 'm'),
+            );
+        });
+      },
+    );
   });
 
   given('[case8] a stack name with no live and no removed stack', () => {
@@ -999,6 +1038,27 @@ describe('aws.cloudformation.status (contract renders)', () => {
         expect(scene.broken.stdout).toContain(
           'package.json at the repo root is not valid json',
         );
+      });
+    });
+  });
+
+  given('[case16] the verb runs outside a git repo', () => {
+    // the temp dir may sit inside this repo's tree; git's search bound stops its upward
+    // walk at the parent, so the verb sees no repo at all
+    const scene = useBeforeAll(async () => {
+      const dir = genTempDir({ slug: 'cfn-status-no-git-repo' });
+      return runStatusWithStubs({
+        args: '--env prep',
+        cwd: dir,
+        env: { GIT_CEILING_DIRECTORIES: dirname(dir) },
+      });
+    });
+
+    when('[t0] status runs', () => {
+      then('it belays (exit 2) on the absent repo, not on package.json', () => {
+        expect(scene.exitCode).toBe(2);
+        expect(scene.stdout).toContain('not in a git repo');
+        expect(scene.stdout).not.toContain('no package.json at the repo root');
       });
     });
   });

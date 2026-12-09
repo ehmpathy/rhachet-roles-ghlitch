@@ -109,7 +109,15 @@ while [[ $# -gt 0 ]]; do
 done
 
 # get service name from package.json
-GIT_ROOT=$(git rev-parse --show-toplevel 2>/dev/null || echo ".")
+# outside a git repo there is no root to read; say so rather than blame the cwd's layout
+if ! GIT_ROOT="$(git rev-parse --show-toplevel)"; then
+  echo "🐈 belay that..."
+  echo ""
+  echo "⛵ aws.cloudformation.status"
+  echo "   ├─ not in a git repo (the git error is above)"
+  echo "   └─ fix: run from the service repo whose package.json names the service"
+  exit 2
+fi
 # an absent or broken package.json belays with its fix, never dies raw under set -e;
 # jq's own parse error stays on stderr
 if [[ ! -f "$GIT_ROOT/package.json" ]]; then

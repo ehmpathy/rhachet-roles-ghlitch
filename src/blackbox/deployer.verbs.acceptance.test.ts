@@ -183,24 +183,30 @@ describe('deployer verbs (as a consumer receives them)', () => {
         },
       );
 
-      when('[t4] deploy runs --env prep in a repo that declares no prep command', () => {
-        // ghlitch's own package.json, linked into the temp repo, declares no deploy:prep nor
-        // deploy:dev, so the verb belays at the command read: after it sourced its nest peer,
-        // before any credential read
-        const result = useBeforeAll(async () =>
-          runRhx({ cmd: 'deploy --env prep', cwd: scene.tempDir }),
-        );
+      when(
+        '[t4] deploy runs --env prep in a repo that declares no prep command',
+        () => {
+          // ghlitch's own package.json, linked into the temp repo, declares no deploy:prep nor
+          // deploy:dev, so the verb belays at the command read: after it sourced its nest peer,
+          // before any credential read
+          const result = useBeforeAll(async () =>
+            runRhx({ cmd: 'deploy --env prep', cwd: scene.tempDir }),
+          );
 
-        then('it reached its nest peer and belays on the absent command (exit 2)', () => {
-          expectExitWithRender({ result, exitCode: 2 });
-          expect(result.output).toContain('deploy:prep');
-          expect(result.output).not.toContain('export credentials from');
-        });
+          then(
+            'it reached its nest peer and belays on the absent command (exit 2)',
+            () => {
+              expectExitWithRender({ result, exitCode: 2 });
+              expect(result.output).toContain('deploy:prep');
+              expect(result.output).not.toContain('export credentials from');
+            },
+          );
 
-        then('the render matches snapshot (visual vibecheck)', () => {
-          expect(result.output).toMatchSnapshot();
-        });
-      });
+          then('the render matches snapshot (visual vibecheck)', () => {
+            expect(result.output).toMatchSnapshot();
+          });
+        },
+      );
 
       when('[t5] provision.database applies to prod with no grant', () => {
         // the prod gate runs after the verb sourced its operator nest peer, and before any

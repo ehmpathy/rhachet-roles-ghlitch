@@ -10,12 +10,25 @@ used to orchestrate deployments across environments with safety checks, rollback
 
 | skill | purpose |
 |-------|---------|
-| `deploy` | deploy service to aws via SSO credentials |
+| `deploy` | deploy service to aws, with credentials from keyrack |
 | `aws.cloudformation.status` | check cloudformation stack status and failed events |
 | `aws.cloudformation.rollback` | continue a stuck cloudformation rollback |
 | `provision.database` | provision database schema via plan/apply, or reconcile a change's changelog via sync |
-| `provision.terraform` | run terraform with SSO credential export |
+| `provision.terraform` | run terraform, with credentials from keyrack |
 | `provision.declastruct` | provision infra (aws, github) via declastruct plan/apply |
+
+credentials come only from keyrack. a lapsed session is fixed by `rhx keyrack unlock --owner ehmpath --env <env>`, never by a raw aws command.
+
+### what each verb reads from your repo
+
+| verb | reads | when absent or off |
+|------|-------|--------------------|
+| `deploy` | `deploy:<env>` in package.json; for prep, `deploy:prep`, else `deploy:dev` | belays, names the command to add |
+| `deploy` | `.nvmrc` | absent: runs on the host node. declared and unmet: runs via `fnm exec` |
+| `aws.cloudformation.status` | `name` in package.json; for prep, both `-prep` and `-dev` stacks | a removed stack is read by its stack id |
+| `provision.terraform` | `provision/aws/environments/<env>`; the root's `required_version` | the terraform on PATH must admit the pin, else it belays before any credential read |
+
+every one of these reads runs before the prod gate, so a belay spends no prod grant use.
 
 ### examples
 
