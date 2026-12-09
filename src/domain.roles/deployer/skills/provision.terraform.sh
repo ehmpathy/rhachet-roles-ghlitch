@@ -284,25 +284,62 @@ echo "   ├─ dir: $ENV_DIR"
 # touched — never deep in terraform init. a root that declares no pin runs as before.
 source "$DEPLOYER_SKILL_DIR/provision.terraform.operations.sh"
 ROOT_DIR="$ENVIRONMENTS_DIR/$ENV_DIR"
-# read loops, not mapfile: mapfile is absent from the bash 3.2 a macos host ships
-TF_PINS=()
-while IFS= read -r TF_PIN; do TF_PINS+=("$TF_PIN"); done < <(get_terraform_root_constraints "$ROOT_DIR")
-if [[ ${#TF_PINS[@]} -gt 0 ]]; then
-  TF_PIN_LABEL="$(IFS=';'; echo "${TF_PINS[*]}" | sed 's/;/; /g')"
-  TF_PIN_FILES=()
-  while IFS= read -r TF_PIN_FILE; do TF_PIN_FILES+=("$TF_PIN_FILE"); done < <(get_terraform_root_constraint_files "$ROOT_DIR")
-  TF_PIN_FILES_LABEL="$(IFS=','; echo "${TF_PIN_FILES[*]}" | sed 's/,/, /g')"
-  TF_PIN_PATHS_LABEL="$(printf 'provision/aws/environments/%s/%s\n' "$ENV_DIR" "${TF_PIN_FILES[@]}" | paste -sd ',' | sed 's/,/, /g')"
-  TF_FOUND="$(get_terraform_path_version)"
 
-  TF_VERDICT=1
-  if [[ -n "$TF_FOUND" ]]; then
-    TF_VERDICT=0
-    is_terraform_version_admitted "$TF_FOUND" "${TF_PINS[@]}" || TF_VERDICT=$?
-  fi
+# .what = close the open tree as halted, then a self-contained wet-paws belay
+# .why  = a read that faults is the system's to fix, and must never read as "no pin"
+# reads named args: reason=<the close> error=<the MalfunctionError line> fix=<the next move>
+halt_terraform_read() {
+  local reason='a fault' error='a fault' fix='retry' arg
+  for arg in "$@"; do
+    case "$arg" in
+      reason=*) reason="${arg#reason=}" ;;
+      error=*) error="${arg#error=}" ;;
+      fix=*) fix="${arg#fix=}" ;;
+    esac
+  done
+  echo "   └─ halted: $reason"
+  echo ""
+  echo "🐈 wet paws..."
+  echo ""
+  echo "💥 MalfunctionError: $error"
+  echo "   └─ fix: $fix"
+  exit 1
+}
+
+# read every pin the root declares. read loops, not mapfile: mapfile is absent from the
+# bash 3.2 a macos host ships
+TF_PINS_TEXT="$(get_all_terraform_root_constraints dir="$ROOT_DIR")" || halt_terraform_read \
+  reason='unreadable terraform root' \
+  error="could not read the .tf files of provision/aws/environments/$ENV_DIR (the error is above)" \
+  fix="make the .tf files under provision/aws/environments/$ENV_DIR readable, then retry"
+TF_PIN_ARGS=()
+while IFS= read -r TF_PIN; do
+  if [[ -n "$TF_PIN" ]]; then TF_PIN_ARGS+=("pin=$TF_PIN"); fi
+done <<< "$TF_PINS_TEXT"
+
+# a root with a pin: judge the PATH terraform against it
+if [[ ${#TF_PIN_ARGS[@]} -gt 0 ]]; then
+  TF_FILES_TEXT="$(get_all_terraform_root_constraint_files dir="$ROOT_DIR")" || halt_terraform_read \
+    reason='unreadable terraform root' \
+    error="could not read the .tf files of provision/aws/environments/$ENV_DIR (the error is above)" \
+    fix="make the .tf files under provision/aws/environments/$ENV_DIR readable, then retry"
+  TF_FILE_ARGS=()
+  while IFS= read -r TF_PIN_FILE; do
+    if [[ -n "$TF_PIN_FILE" ]]; then TF_FILE_ARGS+=("file=$TF_PIN_FILE"); fi
+  done <<< "$TF_FILES_TEXT"
+
+  TF_PIN_LABEL="$(as_terraform_pin_label "${TF_PIN_ARGS[@]}")"
+  TF_PIN_FILES_LABEL="$(as_terraform_pin_files_label "${TF_FILE_ARGS[@]}")"
+  TF_PIN_PATHS_LABEL="$(as_terraform_pin_paths_label env_dir="$ENV_DIR" "${TF_FILE_ARGS[@]}")"
+  TF_FOUND="$(get_one_terraform_path_version)" || halt_terraform_read \
+    reason='terraform version failed' \
+    error='the terraform on PATH failed to report its version (its error is above)' \
+    fix='repair the terraform on PATH (try: terraform version), then retry'
+  TF_VERDICT="$(get_one_terraform_pin_verdict found="$TF_FOUND" "${TF_PIN_ARGS[@]}")"
+  TF_FIX="fix: put a terraform that admits $TF_PIN_LABEL on the PATH (tfenv: check for a stale .terraform-version, then tfenv install)"
 
   # a pin outside terraform's grammar cannot be judged; say so rather than guess
-  if [[ "$TF_VERDICT" == 2 ]]; then
+  if [[ "$TF_VERDICT" == unreadable ]]; then
     echo "   └─ blocked: unreadable terraform pin"
     echo ""
     echo "🐈 belay that..."
@@ -313,27 +350,28 @@ if [[ ${#TF_PINS[@]} -gt 0 ]]; then
     exit 2
   fi
 
-  # absent or refused: name the pin, what was found, and the fix
-  if [[ "$TF_VERDICT" == 1 ]]; then
-    TF_FIX="fix: put a terraform that admits $TF_PIN_LABEL on the PATH (tfenv: check for a stale .terraform-version, then tfenv install)"
-    if [[ -z "$TF_FOUND" ]]; then
-      echo "   └─ blocked: no terraform on PATH"
-    else
-      # "not admitted", never "below": an upper bound (`~> 1.7`, `< 1.9`) refuses a version above it
-      echo "   └─ blocked: terraform not admitted by the root's pin"
-    fi
+  # no terraform on PATH: name the pin and the fix
+  if [[ "$TF_VERDICT" == absent ]]; then
+    echo "   └─ blocked: no terraform on PATH"
     echo ""
     echo "🐈 belay that..."
     echo ""
-    if [[ -z "$TF_FOUND" ]]; then
-      echo "✋ ConstraintError: no terraform on PATH; the root's required_version is $TF_PIN_LABEL"
-      echo "   ├─ pin: $TF_PIN_LABEL ($TF_PIN_PATHS_LABEL)"
-      echo "   ├─ found: none (no terraform on PATH)"
-    else
-      echo "✋ ConstraintError: terraform $TF_FOUND on PATH does not admit the root's required_version $TF_PIN_LABEL"
-      echo "   ├─ pin: $TF_PIN_LABEL ($TF_PIN_PATHS_LABEL)"
-      echo "   ├─ found: $TF_FOUND (terraform on PATH)"
-    fi
+    echo "✋ ConstraintError: no terraform on PATH; the root's required_version is $TF_PIN_LABEL"
+    echo "   ├─ pin: $TF_PIN_LABEL ($TF_PIN_PATHS_LABEL)"
+    echo "   ├─ found: none (no terraform on PATH)"
+    echo "   └─ $TF_FIX"
+    exit 2
+  fi
+
+  # "not admitted", never "below": an upper bound (`~> 1.7`, `< 1.9`) refuses a version above it
+  if [[ "$TF_VERDICT" == refused ]]; then
+    echo "   └─ blocked: terraform not admitted by the root's pin"
+    echo ""
+    echo "🐈 belay that..."
+    echo ""
+    echo "✋ ConstraintError: terraform $TF_FOUND on PATH does not admit the root's required_version $TF_PIN_LABEL"
+    echo "   ├─ pin: $TF_PIN_LABEL ($TF_PIN_PATHS_LABEL)"
+    echo "   ├─ found: $TF_FOUND (terraform on PATH)"
     echo "   └─ $TF_FIX"
     exit 2
   fi

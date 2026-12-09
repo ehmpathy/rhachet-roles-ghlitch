@@ -700,23 +700,26 @@ describe('aws.cloudformation.status (contract renders)', () => {
       when('[t2] a live -prep beside a removed -dev (F08)', () => {
         // the removed stage still renders: a crew that moved from `-dev` to `-prep` sees
         // the old stage's last failure beside the new one, and judges it for themselves
-        then('both branches render, -prep first, -dev read by its stack id', () => {
-          expect(scene.devRemoved.exitCode).toBe(0);
-          const prepAt = scene.devRemoved.stdout.indexOf(
-            '   ├─ stack: svc-test-prep\n',
-          );
-          const devAt = scene.devRemoved.stdout.indexOf(
-            '   ├─ stack: svc-test-dev\n',
-          );
-          expect(prepAt).toBeGreaterThan(-1);
-          expect(devAt).toBeGreaterThan(prepAt);
-          expect(scene.devRemoved.stdout).toContain(
-            '   │  ├─ removed: read by its stack id arn:aws:cloudformation:us-east-1:000000000000:stack/svc-test-dev/',
-          );
-          expect(scene.devRemoved.stdout).toContain(
-            '   └─ svc-test-dev: DELETE_COMPLETE',
-          );
-        });
+        then(
+          'both branches render, -prep first, -dev read by its stack id',
+          () => {
+            expect(scene.devRemoved.exitCode).toBe(0);
+            const prepAt = scene.devRemoved.stdout.indexOf(
+              '   ├─ stack: svc-test-prep\n',
+            );
+            const devAt = scene.devRemoved.stdout.indexOf(
+              '   ├─ stack: svc-test-dev\n',
+            );
+            expect(prepAt).toBeGreaterThan(-1);
+            expect(devAt).toBeGreaterThan(prepAt);
+            expect(scene.devRemoved.stdout).toContain(
+              '   │  ├─ removed: read by its stack id arn:aws:cloudformation:us-east-1:000000000000:stack/svc-test-dev/',
+            );
+            expect(scene.devRemoved.stdout).toContain(
+              '   └─ svc-test-dev: DELETE_COMPLETE',
+            );
+          },
+        );
 
         then('the FULL stdout matches snapshot (visual vibecheck)', () => {
           expect(asTimesMasked(scene.devRemoved.stdout)).toMatchSnapshot();
@@ -728,20 +731,23 @@ describe('aws.cloudformation.status (contract renders)', () => {
       });
 
       when('[t3] a removed -prep beside a live -dev', () => {
-        then('both branches render, -prep first, -prep read by its stack id', () => {
-          expect(scene.prepRemoved.exitCode).toBe(0);
-          const prepAt = scene.prepRemoved.stdout.indexOf(
-            '   ├─ stack: svc-test-prep\n',
-          );
-          const devAt = scene.prepRemoved.stdout.indexOf(
-            '   ├─ stack: svc-test-dev\n',
-          );
-          expect(prepAt).toBeGreaterThan(-1);
-          expect(devAt).toBeGreaterThan(prepAt);
-          expect(scene.prepRemoved.stdout).toContain(
-            '   │  ├─ removed: read by its stack id arn:aws:cloudformation:us-east-1:000000000000:stack/svc-test-prep/',
-          );
-        });
+        then(
+          'both branches render, -prep first, -prep read by its stack id',
+          () => {
+            expect(scene.prepRemoved.exitCode).toBe(0);
+            const prepAt = scene.prepRemoved.stdout.indexOf(
+              '   ├─ stack: svc-test-prep\n',
+            );
+            const devAt = scene.prepRemoved.stdout.indexOf(
+              '   ├─ stack: svc-test-dev\n',
+            );
+            expect(prepAt).toBeGreaterThan(-1);
+            expect(devAt).toBeGreaterThan(prepAt);
+            expect(scene.prepRemoved.stdout).toContain(
+              '   │  ├─ removed: read by its stack id arn:aws:cloudformation:us-east-1:000000000000:stack/svc-test-prep/',
+            );
+          },
+        );
 
         then('the FULL stdout matches snapshot (visual vibecheck)', () => {
           expect(asTimesMasked(scene.prepRemoved.stdout)).toMatchSnapshot();
@@ -861,32 +867,35 @@ describe('aws.cloudformation.status (contract renders)', () => {
     });
   });
 
-  given('[case13] --env prep, and an aws read faults inside a stack branch', () => {
-    const scene = useBeforeAll(async () =>
-      runStatusWithStubs({
-        args: '--env prep',
-        cwd: setupRepo({ slug: 'cfn-status-prep-events-denied' }),
-        env: {
-          STUB_CFN_STACKS:
-            'svc-test-prep=UPDATE_COMPLETE,svc-test-dev=UPDATE_COMPLETE',
-          STUB_CFN_EVENTS_DENIED: '1',
-        },
-      }),
-    );
+  given(
+    '[case13] --env prep, and an aws read faults inside a stack branch',
+    () => {
+      const scene = useBeforeAll(async () =>
+        runStatusWithStubs({
+          args: '--env prep',
+          cwd: setupRepo({ slug: 'cfn-status-prep-events-denied' }),
+          env: {
+            STUB_CFN_STACKS:
+              'svc-test-prep=UPDATE_COMPLETE,svc-test-dev=UPDATE_COMPLETE',
+            STUB_CFN_EVENTS_DENIED: '1',
+          },
+        }),
+      );
 
-    when('[t0] the first branch halts', () => {
-      then('the branch closes, then the root, and the run exits 1', () => {
-        expect(scene.exitCode).toBe(1);
-        expect(scene.stdout).toContain(
-          '   ├─ stack: svc-test-prep\n   │  └─ halted: aws error\n   └─ halted: at stack svc-test-prep\n',
-        );
-        expect(scene.stdout).not.toContain('stack: svc-test-dev');
-        expectHeaderTreeClosed({ out: scene.stdout });
-      });
+      when('[t0] the first branch halts', () => {
+        then('the branch closes, then the root, and the run exits 1', () => {
+          expect(scene.exitCode).toBe(1);
+          expect(scene.stdout).toContain(
+            '   ├─ stack: svc-test-prep\n   │  └─ halted: aws error\n   └─ halted: at stack svc-test-prep\n',
+          );
+          expect(scene.stdout).not.toContain('stack: svc-test-dev');
+          expectHeaderTreeClosed({ out: scene.stdout });
+        });
 
-      then('the FULL stdout matches snapshot (visual vibecheck)', () => {
-        expect(scene.stdout).toMatchSnapshot();
+        then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+          expect(scene.stdout).toMatchSnapshot();
+        });
       });
-    });
-  });
+    },
+  );
 });

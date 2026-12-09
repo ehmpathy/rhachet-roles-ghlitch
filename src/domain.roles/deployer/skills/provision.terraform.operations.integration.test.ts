@@ -17,27 +17,51 @@ import { join } from 'node:path';
  *         process boundary (rule.forbid.unit.remote-boundaries).
  */
 
-const OPERATIONS_PATH = join(__dirname, 'provision.terraform.operations.sh');
+const OPERATIONS_PATH: string = join(
+  __dirname,
+  'provision.terraform.operations.sh',
+);
 
 /**
- * .what = run `is_terraform_version_admitted` in a hermetic bash, return its exit code
+ * .what = run one operation of the library in a hermetic bash, with its named args
+ * .why  = each operation reads `key=value` args; one runner quotes them the same way for all
  */
-const runAdmits = (input: { version: string; constraints: string[] }) => {
-  const quoted = [input.version, ...input.constraints]
-    .map((arg) => `'${arg}'`)
-    .join(' ');
+const runOperation = (input: {
+  operation: string;
+  args: string[];
+}): { exitCode: number | null; stdout: string; stderr: string } => {
+  const quoted = input.args.map((arg) => `'${arg}'`).join(' ');
   const result = spawnSync(
     'bash',
     [
       '--noprofile',
       '--norc',
       '-c',
-      `source "${OPERATIONS_PATH}" && is_terraform_version_admitted ${quoted}`,
+      `source "${OPERATIONS_PATH}" && ${input.operation} ${quoted}`,
     ],
     { encoding: 'utf-8', env: asEnvHermetic() },
   );
-  return { exitCode: result.status, stderr: result.stderr };
+  return {
+    exitCode: result.status,
+    stdout: result.stdout,
+    stderr: result.stderr,
+  };
 };
+
+/**
+ * .what = run `is_terraform_version_admitted`, return its exit code
+ */
+const runAdmits = (input: {
+  version: string;
+  constraints: string[];
+}): { exitCode: number | null; stderr: string } =>
+  runOperation({
+    operation: 'is_terraform_version_admitted',
+    args: [
+      `version=${input.version}`,
+      ...input.constraints.map((pin) => `pin=${pin}`),
+    ],
+  });
 
 const TEST_CASES: {
   description: string;
@@ -199,6 +223,89 @@ describe('is_terraform_version_admitted', () => {
           constraints: ['>= latest'],
         });
         expect(result.exitCode).toBe(2);
+      });
+    });
+  });
+});
+
+describe('get_one_terraform_pin_verdict', () => {
+  const VERDICT_CASES: {
+    description: string;
+    given: { found: string; pins: string[] };
+    expect: { verdict: string };
+  }[] = [
+    {
+      description: 'a host the pin admits',
+      given: { found: '1.9.8', pins: ['>= 1.7'] },
+      expect: { verdict: 'admitted' },
+    },
+    {
+      description: 'a host the pin refuses',
+      given: { found: '0.14.11', pins: ['>= 1.7'] },
+      expect: { verdict: 'refused' },
+    },
+    {
+      description: 'no terraform on PATH',
+      given: { found: '', pins: ['>= 1.7'] },
+      expect: { verdict: 'absent' },
+    },
+    {
+      description: 'a pin outside the grammar, a terraform on PATH',
+      given: { found: '1.9.8', pins: ['approx 1.7'] },
+      expect: { verdict: 'unreadable' },
+    },
+    {
+      description:
+        'a pin outside the grammar and no terraform: the grammar fault first',
+      given: { found: '', pins: ['approx 1.7'] },
+      expect: { verdict: 'unreadable' },
+    },
+  ];
+
+  given('[case1] each verdict the skill branches on', () => {
+    VERDICT_CASES.map((thisCase) =>
+      when(`[t] ${thisCase.description}`, () => {
+        then(`it reads ${thisCase.expect.verdict}`, () => {
+          const result = runOperation({
+            operation: 'get_one_terraform_pin_verdict',
+            args: [
+              `found=${thisCase.given.found}`,
+              ...thisCase.given.pins.map((pin) => `pin=${pin}`),
+            ],
+          });
+          expect({
+            stdout: result.stdout.trim(),
+            exitCode: result.exitCode,
+          }).toEqual({ stdout: thisCase.expect.verdict, exitCode: 0 });
+        });
+      }),
+    );
+  });
+});
+
+describe('get_all_terraform_root_constraints', () => {
+  given('[case1] a root whose pin is split across two .tf files', () => {
+    when('[t0] the root is read', () => {
+      then('it returns every pin, file by file', () => {
+        const result = runOperation({
+          operation: 'get_all_terraform_root_constraints',
+          args: [`dir=${join(__dirname, '.test/assets/tf.env.split')}`],
+        });
+        expect({
+          stdout: result.stdout,
+          exitCode: result.exitCode,
+        }).toEqual({ stdout: '< 1.9\n>= 1.7\n', exitCode: 0 });
+      });
+
+      then('the files that declare them, in the same order', () => {
+        const result = runOperation({
+          operation: 'get_all_terraform_root_constraint_files',
+          args: [`dir=${join(__dirname, '.test/assets/tf.env.split')}`],
+        });
+        expect({
+          stdout: result.stdout,
+          exitCode: result.exitCode,
+        }).toEqual({ stdout: 'main.tf\nversions.tf\n', exitCode: 0 });
       });
     });
   });

@@ -1,3 +1,4 @@
+import { MalfunctionError } from 'helpful-errors';
 import { genTempDir, given, then, useBeforeAll, when } from 'test-fns';
 
 import {
@@ -5,7 +6,7 @@ import {
   PATH_WITHOUT_RHX,
 } from '@src/domain.roles/.test/runRoleSkill';
 
-import { existsSync, rmSync } from 'node:fs';
+import { chmodSync, existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   DEPLOYER_FIXTURE,
@@ -45,7 +46,8 @@ const setupRepo = (input: {
     | 'tf.env'
     | 'tf.env.pinned'
     | 'tf.env.ceiling'
-    | 'tf.env.unreadable';
+    | 'tf.env.unreadable'
+    | 'tf.env.split';
 }): string =>
   genTempDir({
     slug: input.slug,
@@ -575,8 +577,12 @@ describe('provision.terraform (contract renders)', () => {
         .map((dir) => join(dir, 'terraform'))
         .filter((at) => existsSync(at));
       if (hostTerraform.length)
-        throw new Error(
-          `host terraform at ${hostTerraform.join(', ')} shadows the absent case; run on a host whose system dirs hold no terraform`,
+        throw new MalfunctionError(
+          'a host terraform in a system dir shadows the absent case',
+          {
+            found: hostTerraform,
+            hint: 'run on a host whose system dirs hold no terraform (tfenv keeps its shims under ~/.tfenv, off the system dirs)',
+          },
         );
       const absentPath = genStubBinPath({ cwd: absent });
       rmSync(join(absent, '.stub.bin', 'terraform'));
@@ -717,6 +723,10 @@ describe('provision.terraform (contract renders)', () => {
         );
         expect(scene.legacy.stdout).not.toContain('no terraform on PATH');
       });
+
+      then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+        expect(scene.legacy.stdout).toMatchSnapshot();
+      });
     });
   });
 
@@ -765,6 +775,10 @@ describe('provision.terraform (contract renders)', () => {
         expect(scene.above.stdout).toContain(
           "✋ ConstraintError: terraform 2.1.0 on PATH does not admit the root's required_version ~> 1.7",
         );
+      });
+
+      then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+        expect(scene.above.stdout).toMatchSnapshot();
       });
     });
   });
@@ -821,6 +835,153 @@ describe('provision.terraform (contract renders)', () => {
 
       then('the FULL stdout matches snapshot (visual vibecheck)', () => {
         expect(scene.result.stdout).toMatchSnapshot();
+      });
+    });
+  });
+
+  given('[case11] a root whose pin is split across two .tf files', () => {
+    // `versions.tf` declares `>= 1.7`, `main.tf` declares `< 1.9`. terraform requires
+    // both; a reader that took only the first file would admit 1.9.8 and run
+    const scene = useBeforeAll(async () => {
+      const run = (input: { slug: string; version: string }) => {
+        const dir = setupRepo({
+          slug: input.slug,
+          envDirs: ['prep'],
+          envFixture: 'tf.env.split',
+        });
+        return runDeployerSkill(
+          {
+            skill: 'provision.terraform.sh',
+            args: 'plan --env prep',
+            cwd: dir,
+          },
+          {
+            env: {
+              PATH: genStubBinPath({ cwd: dir }),
+              STUB_TERRAFORM_VERSION: input.version,
+            },
+          },
+        );
+      };
+      return {
+        both: run({ slug: 'tf-pin-split-both', version: '1.8.0' }),
+        one: run({ slug: 'tf-pin-split-one', version: '1.9.8' }),
+      };
+    });
+
+    when('[t0] PATH terraform 1.8.0 meets both pins', () => {
+      then('it runs, and names both pins and both files', () => {
+        expect(scene.both.exitCode).toBe(0);
+        expect(scene.both.stdout).toContain(
+          '   ├─ terraform: 1.8.0 (admits < 1.9; >= 1.7, from main.tf, versions.tf)',
+        );
+      });
+    });
+
+    when('[t1] PATH terraform 1.9.8 meets one pin and not the other', () => {
+      then('it belays (exit 2), and names both pins with both paths', () => {
+        expect(scene.one.exitCode).toBe(2);
+        expect(scene.one.stdout).not.toContain('terraform-argv:');
+        expect(scene.one.stdout).toContain(
+          '   ├─ pin: < 1.9; >= 1.7 (provision/aws/environments/prep/main.tf, provision/aws/environments/prep/versions.tf)',
+        );
+      });
+
+      then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+        expect(scene.one.stdout).toMatchSnapshot();
+      });
+    });
+  });
+
+  given('[case12] a read of the pin or the version faults', () => {
+    // a fault is never "no pin" or "no terraform": either would run a terraform the root
+    // may refuse, the very defect the pin check exists to stop
+    const scene = useBeforeAll(async () => {
+      // a cloned root (a real file, not a symlink into the shared fixtures), so its read
+      // bit can be stripped without harm to any other case
+      const unreadable = genTempDir({
+        slug: 'tf-pin-unreadable-root',
+        git: true,
+        clone: `${DEPLOYER_FIXTURE}/tf.repo.unreadable`,
+        symlink: [
+          { at: 'node_modules', to: 'node_modules' },
+          { at: '.agent/keyrack.yml', to: `${DEPLOYER_FIXTURE}/keyrack.yml` },
+          { at: 'package.json', to: `${DEPLOYER_FIXTURE}/package.json` },
+        ],
+      });
+      chmodSync(
+        join(unreadable, 'provision/aws/environments/prep/versions.tf'),
+        0o000,
+      );
+      const versionFails = setupRepo({
+        slug: 'tf-pin-version-fails',
+        envDirs: ['prep'],
+        envFixture: 'tf.env.pinned',
+      });
+      return {
+        unreadable: runDeployerSkill(
+          {
+            skill: 'provision.terraform.sh',
+            args: 'plan --env prep',
+            cwd: unreadable,
+          },
+          { env: { PATH: genStubBinPath({ cwd: unreadable }) } },
+        ),
+        versionFails: runDeployerSkill(
+          {
+            skill: 'provision.terraform.sh',
+            args: 'plan --env prep',
+            cwd: versionFails,
+          },
+          {
+            env: {
+              PATH: genStubBinPath({ cwd: versionFails }),
+              STUB_TERRAFORM_VERSION_FAIL: '1',
+            },
+          },
+        ),
+      };
+    });
+
+    when('[t0] a .tf file of the root cannot be read', () => {
+      then('it halts (exit 1) before credentials; terraform never runs', () => {
+        expect(scene.unreadable.exitCode).toBe(1);
+        expect(scene.unreadable.stdout).not.toContain(
+          'export credentials from',
+        );
+        expect(scene.unreadable.stdout).not.toContain('terraform-argv:');
+        expect(scene.unreadable.stdout).toContain(
+          '   └─ halted: unreadable terraform root',
+        );
+        expect(scene.unreadable.stdout).toContain(
+          '💥 MalfunctionError: could not read the .tf files of provision/aws/environments/prep (the error is above)',
+        );
+        expectHeaderTreeClosed(scene.unreadable.stdout);
+      });
+
+      then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+        expect(scene.unreadable.stdout).toMatchSnapshot();
+      });
+    });
+
+    when('[t1] the PATH terraform fails to report its version', () => {
+      then(
+        'it halts (exit 1), never reads the host as one with no terraform',
+        () => {
+          expect(scene.versionFails.exitCode).toBe(1);
+          expect(scene.versionFails.stderr).toContain('libc.so.6');
+          expect(scene.versionFails.stdout).not.toContain(
+            'no terraform on PATH',
+          );
+          expect(scene.versionFails.stdout).toContain(
+            '💥 MalfunctionError: the terraform on PATH failed to report its version (its error is above)',
+          );
+          expectHeaderTreeClosed(scene.versionFails.stdout);
+        },
+      );
+
+      then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+        expect(scene.versionFails.stdout).toMatchSnapshot();
       });
     });
   });
