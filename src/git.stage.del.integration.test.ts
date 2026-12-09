@@ -58,11 +58,26 @@ const runStageDel = (input: {
 };
 
 /**
- * .what = a stderr with the temp repo root replaced by `<repo>`
- * .why  = git names the lock it could not take by its full path, new on every run
+ * .what = a stderr with the temp repo root replaced by `<repo>`, and git's own `fatal:`
+ *         block collapsed to one placeholder line
+ * .why  = git names the lock it could not take by its full path, new on every run; and
+ *         git's own words for a held lock differ across git versions (five lines on one,
+ *         one line on another), so the snapshot pins only the lines this skill writes
  */
-const asStderrMasked = (input: { stderr: string; dir: string }): string =>
-  input.stderr.split(realpathSync(input.dir)).join('<repo>');
+const asStderrMasked = (input: { stderr: string; dir: string }): string => {
+  const lines = input.stderr
+    .split(realpathSync(input.dir))
+    .join('<repo>')
+    .split('\n');
+  const fatalAt = lines.findIndex((line) => line.startsWith('fatal:'));
+  const headerAt = lines.findIndex((line) => line.startsWith('💥 '));
+  if (fatalAt === -1 || headerAt <= fatalAt) return lines.join('\n');
+  return [
+    ...lines.slice(0, fatalAt),
+    "fatal: <git's own words, which vary by git version>",
+    ...lines.slice(headerAt),
+  ].join('\n');
+};
 
 /**
  * .what = a temp repo with one committed file and one file staged but never committed
