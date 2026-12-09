@@ -218,9 +218,11 @@ is_stack_known() {
 #         answers `does not exist` may be a removed stack — a failed create cloudformation
 #         rolled back and deleted — which only its stack id still reaches, so its full
 #         event history is read by id. any other aws error surfaces as is.
-# .note = sets STACK_STATUS for the caller's verdict
+# .note = sets STACK_STATUS for the caller's verdict. $3 is the depth its items sit at:
+#         `   ` as items of the one-stack tree, `   │  ` as children of a stack's branch
+#         in the prep tree (one ⛵ header per mascot, never a header per stack)
 render_stack() {
-  local name="$1" summaries="${2:-}"
+  local name="$1" summaries="${2:-}" p="${3:-   }"
   local stack_json events_args
 
   if stack_json="$(aws cloudformation describe-stacks --stack-name "$name" --output json 2>"$AWS_ERR_FILE")"; then
@@ -250,7 +252,7 @@ render_stack() {
         "hint: check --env, or name the stack with --stack <name>"
     fi
 
-    echo "   ├─ removed: read by its stack id $stack_id"
+    echo "${p}├─ removed: read by its stack id $stack_id"
     stack_json="$(aws cloudformation describe-stacks --stack-name "$stack_id" --output json)"
     # full history, no --max-items: the failed create sits behind the delete events,
     # and the aws cli pages through every event on its own
@@ -264,16 +266,16 @@ render_stack() {
   # `   status` used to head this block with no branch glyph at all — a line that is
   # neither blank, nor a mascot, nor a header, nor a tree item, so it read as a second
   # tree with no root. the fields are simply items of the ONE tree opened above.
-  echo "   ├─ status: $STACK_STATUS"
+  echo "${p}├─ status: $STACK_STATUS"
   if [[ -n "$stack_reason" ]]; then
-    echo "   ├─ reason: $stack_reason"
+    echo "${p}├─ reason: $stack_reason"
   else
-    echo "   ├─ reason: (none)"
+    echo "${p}├─ reason: (none)"
   fi
 
-  # the `└─` close of the tree, so its children sit at 6 spaces — no gutter, because no
+  # the `└─` close of the tree, so its children sit 3 deeper — no gutter, because no
   # item follows. `   failed events` was the second glyph-less stray line.
-  echo "   └─ failed events"
+  echo "${p}└─ failed events"
   local events_json failed_count
   events_json=$(aws cloudformation describe-stack-events "${events_args[@]}" --output json)
   failed_count=$(echo "$events_json" | jq '[.StackEvents[] | select(.ResourceStatus | contains("FAILED"))] | length')
@@ -282,10 +284,10 @@ render_stack() {
   # spaces. it used to render at the same 3-space depth as the tree's own items, which
   # read as a flat list of peers rather than as the children of the item that opened it.
   if [[ "$failed_count" == "0" ]]; then
-    echo "      └─ (none)"
+    echo "${p}   └─ (none)"
     return
   fi
-  echo "$events_json" | jq -r --argjson total "$failed_count" '
+  echo "$events_json" | jq -r --argjson total "$failed_count" --arg p "$p" '
     [.StackEvents[] | select(.ResourceStatus | contains("FAILED"))]
     | to_entries[]
     | .key as $idx
@@ -293,11 +295,11 @@ render_stack() {
     | ($ev.Timestamp | split(".")[0] + "Z" | sub("T"; " ")) as $time
     | ($ev.ResourceStatusReason // "(no reason)" | gsub("\n"; " ")) as $reason
     | if $idx == ($total - 1) then
-        "      └─ " + $time + " " + $ev.LogicalResourceId + " (" + $ev.ResourceStatus + ")\n" +
-        "         └─ " + $reason
+        $p + "   └─ " + $time + " " + $ev.LogicalResourceId + " (" + $ev.ResourceStatus + ")\n" +
+        $p + "      └─ " + $reason
       else
-        "      ├─ " + $time + " " + $ev.LogicalResourceId + " (" + $ev.ResourceStatus + ")\n" +
-        "      │  └─ " + $reason
+        $p + "   ├─ " + $time + " " + $ev.LogicalResourceId + " (" + $ev.ResourceStatus + ")\n" +
+        $p + "   │  └─ " + $reason
       end
   '
 }
@@ -365,7 +367,8 @@ if [[ "$PREP_PROBE" == "false" ]]; then
   exit 0
 fi
 
-# --env prep: find which prep stacks cloudformation knows, then render each in its own tree
+# --env prep: find which prep stacks cloudformation knows, then render each as a branch of
+# the one tree opened above — one ⛵ header per mascot, so a second stack never reprints it
 SUMMARIES="$(get_stack_summaries)" || halt_open_tree "aws error" "$HEADER" \
   "list-stacks failed (the aws error is above)" \
   "hint: check your aws session, e.g. aws sso login"
@@ -388,16 +391,16 @@ if [[ ${#KNOWN[@]} -eq 0 ]]; then
 fi
 
 KNOWN_LABEL="$(printf '%s, ' "${KNOWN[@]}")"
-echo "   └─ prep stacks known: ${KNOWN_LABEL%, }"
+echo "   ├─ prep stacks known: ${KNOWN_LABEL%, }"
 
+# each branch opens `├─`, so a halt inside one still closes the tree with its own `└─`
 VERDICTS=()
 for NAME in "${KNOWN[@]}"; do
-  echo ""
-  echo "⛵ aws.cloudformation.status --stack $NAME"
   echo "   ├─ stack: $NAME"
-  render_stack "$NAME" "$SUMMARIES"
+  render_stack "$NAME" "$SUMMARIES" "   │  "
   VERDICTS+=("$NAME: $STACK_STATUS")
 done
+echo "   └─ read: ${#VERDICTS[@]} stack(s)"
 
 echo ""
 echo "🐈 smooth sailin!"

@@ -1,5 +1,3 @@
-import { existsSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
 import { genTempDir, given, then, useBeforeAll, when } from 'test-fns';
 
 import {
@@ -7,6 +5,8 @@ import {
   PATH_WITHOUT_RHX,
 } from '@src/domain.roles/.test/runRoleSkill';
 
+import { existsSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
 import {
   DEPLOYER_FIXTURE,
   runDeployerSkill,
@@ -539,7 +539,7 @@ describe('provision.terraform (contract renders)', () => {
     });
   });
 
-  given("[case8] a root that requires terraform >= 1.7", () => {
+  given('[case8] a root that requires terraform >= 1.7', () => {
     // a bare PATH terraform picks the root's pin only on a tfenv host. a host whose PATH
     // yields a stale terraform must stop BEFORE the credential export, with the pin, the
     // version found, and the fix — not deep inside terraform init.
@@ -574,7 +574,11 @@ describe('provision.terraform (contract renders)', () => {
 
       return {
         admits: runDeployerSkill(
-          { skill: 'provision.terraform.sh', args: 'plan --env prep', cwd: admits },
+          {
+            skill: 'provision.terraform.sh',
+            args: 'plan --env prep',
+            cwd: admits,
+          },
           {
             env: {
               PATH: genStubBinPath({ cwd: admits }),
@@ -583,7 +587,11 @@ describe('provision.terraform (contract renders)', () => {
           },
         ),
         refuses: runDeployerSkill(
-          { skill: 'provision.terraform.sh', args: 'plan --env prep', cwd: refuses },
+          {
+            skill: 'provision.terraform.sh',
+            args: 'plan --env prep',
+            cwd: refuses,
+          },
           {
             env: {
               PATH: genStubBinPath({ cwd: refuses }),
@@ -592,7 +600,11 @@ describe('provision.terraform (contract renders)', () => {
           },
         ),
         absent: runDeployerSkill(
-          { skill: 'provision.terraform.sh', args: 'plan --env prep', cwd: absent },
+          {
+            skill: 'provision.terraform.sh',
+            args: 'plan --env prep',
+            cwd: absent,
+          },
           { env: { PATH: absentPath } },
         ),
       };
@@ -623,26 +635,32 @@ describe('provision.terraform (contract renders)', () => {
         expect(scene.refuses.exitCode).toBe(2);
       });
 
-      then('it stops before the credential export, and terraform never runs', () => {
-        expect(scene.refuses.stdout).not.toContain('export credentials from');
-        expect(scene.refuses.stdout).not.toContain('terraform-argv:');
-      });
+      then(
+        'it stops before the credential export, and terraform never runs',
+        () => {
+          expect(scene.refuses.stdout).not.toContain('export credentials from');
+          expect(scene.refuses.stdout).not.toContain('terraform-argv:');
+        },
+      );
 
-      then('the belay is a ConstraintError that names the pin, the found version, and the fix', () => {
-        expect(scene.refuses.stdout).toContain(
-          "✋ ConstraintError: terraform 0.14.11 on PATH does not admit the root's required_version >= 1.7",
-        );
-        expect(scene.refuses.stdout).toContain(
-          '   ├─ pin: >= 1.7 (provision/aws/environments/prep/versions.tf)',
-        );
-        expect(scene.refuses.stdout).toContain(
-          '   ├─ found: 0.14.11 (terraform on PATH)',
-        );
-        expect(scene.refuses.stdout).toContain(
-          '   └─ fix: put a terraform that admits >= 1.7 on the PATH',
-        );
-        expectHeaderTreeClosed(scene.refuses.stdout);
-      });
+      then(
+        'the belay is a ConstraintError that names the pin, the found version, and the fix',
+        () => {
+          expect(scene.refuses.stdout).toContain(
+            "✋ ConstraintError: terraform 0.14.11 on PATH does not admit the root's required_version >= 1.7",
+          );
+          expect(scene.refuses.stdout).toContain(
+            '   ├─ pin: >= 1.7 (provision/aws/environments/prep/versions.tf)',
+          );
+          expect(scene.refuses.stdout).toContain(
+            '   ├─ found: 0.14.11 (terraform on PATH)',
+          );
+          expect(scene.refuses.stdout).toContain(
+            '   └─ fix: put a terraform that admits >= 1.7 on the PATH',
+          );
+          expectHeaderTreeClosed(scene.refuses.stdout);
+        },
+      );
 
       then('the FULL stdout matches snapshot (visual vibecheck)', () => {
         expect(scene.refuses.stdout).toMatchSnapshot();
@@ -652,7 +670,9 @@ describe('provision.terraform (contract renders)', () => {
     when('[t2] PATH holds no terraform', () => {
       then('it exits 2 with found: none and the same fix', () => {
         expect(scene.absent.exitCode).toBe(2);
-        expect(scene.absent.stdout).toContain('   ├─ found: none (no terraform on PATH)');
+        expect(scene.absent.stdout).toContain(
+          '   ├─ found: none (no terraform on PATH)',
+        );
         expect(scene.absent.stdout).toContain(
           '   └─ fix: put a terraform that admits >= 1.7 on the PATH',
         );

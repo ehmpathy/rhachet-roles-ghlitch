@@ -7,8 +7,11 @@
 #         per runner, which is the exact host-shaped fork the suites close
 #         (rule.require.hermetic-tests). STUB_NODE_VERSION declares it per case.
 #
-# .note = deliberately dumb. it answers `--version` and belays loud on all else, so a skill
-#         that grows a new node call cannot get a silent answer from it (rule.forbid.failhide).
+# .note = only `--version` is stubbed. every other call is a node program (`npx`, `tsx`,
+#         any `#!/usr/bin/env node` executable a peer suite reaches through this shared
+#         stub dir), so it is handed to the next real `node` on PATH, past this stub's own
+#         dir. no real node past the stub → belay loud, never a silent answer
+#         (rule.forbid.failhide).
 ######################################################################
 set -euo pipefail
 
@@ -17,5 +20,15 @@ if [[ "${1:-}" == "--version" ]]; then
   exit 0
 fi
 
-echo "stub node: unhandled call: $*" >&2
+# hand the call to the next real node on PATH, past this stub's own dir
+STUB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+IFS=':' read -r -a PATH_DIRS <<< "$PATH"
+for dir in "${PATH_DIRS[@]}"; do
+  [[ -z "$dir" || "$dir" == "$STUB_DIR" ]] && continue
+  if [[ -x "$dir/node" && ! "$dir/node" -ef "$STUB_DIR/node" ]]; then
+    exec "$dir/node" "$@"
+  fi
+done
+
+echo "stub node: no real node past the stub on PATH for: $*" >&2
 exit 1

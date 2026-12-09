@@ -1,5 +1,3 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { genTempDir, given, then, useBeforeAll, when } from 'test-fns';
 
 import { expectNoStrayLines } from '@src/domain.roles/.test/expectNoStrayLines';
@@ -8,6 +6,8 @@ import {
   PATH_WITHOUT_RHX,
 } from '@src/domain.roles/.test/runRoleSkill';
 
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { DEPLOYER_FIXTURE, runDeployerSkill } from './.test/runDeployerSkill';
 
 /**
@@ -324,15 +324,17 @@ describe('aws.cloudformation.status (contract renders)', () => {
 
       // the two strays, each with its glyph-less form as the negative control. that form
       // is exactly what the defect emitted, so it is the assertion with teeth.
+      // in the prep tree, a stack's fields are children of its `├─ stack:` branch, behind
+      // the `│` gutter of the tree that continues below them
       then('the status fields are tree items, never a glyph-less block', () => {
-        expect(scene.stdout).toContain('   ├─ status: UPDATE_COMPLETE');
+        expect(scene.stdout).toContain('   │  ├─ status: UPDATE_COMPLETE');
         expect(scene.stdout).not.toContain('   status\n');
       });
 
       then(
-        'the event block is the tree close, never a glyph-less block',
+        'the event block is the branch close, never a glyph-less block',
         () => {
-          expect(scene.stdout).toContain('   └─ failed events');
+          expect(scene.stdout).toContain('   │  └─ failed events');
           expect(scene.stdout).not.toContain('   failed events\n');
         },
       );
@@ -342,27 +344,30 @@ describe('aws.cloudformation.status (contract renders)', () => {
       // so an explicit empty value fell through to the default and a healthy stack
       // rendered a failure reason. the snapshot showed it; no assertion would have.
       then('an absent stack reason renders as (none)', () => {
-        expect(scene.stdout).toContain('   ├─ reason: (none)');
-        expect(scene.stdout).not.toContain('   ├─ reason: update failed');
+        expect(scene.stdout).toContain('   │  ├─ reason: (none)');
+        expect(scene.stdout).not.toContain('├─ reason: update failed');
       });
 
-      // a `└─` item hosts its children at 6 spaces — no gutter, because no item follows
-      // (rule.require.nest-subskill-output-in-buckets, the indent rule). at 3 spaces the
-      // `(none)` would read as a sibling of `failed events`, not as its child.
+      // a `└─` item hosts its children 3 deeper — no gutter, because no item follows
+      // (rule.require.nest-subskill-output-in-buckets, the indent rule). at the same depth
+      // the `(none)` would read as a peer of `failed events`, not as its child.
       then('the empty event list nests under the item that opened it', () => {
-        expect(scene.stdout).toContain('      └─ (none)');
-        expect(scene.stdout).not.toMatch(/^ {3}└─ \(none\)$/m);
+        expect(scene.stdout).toContain('   │     └─ (none)');
+        expect(scene.stdout).not.toMatch(/^ {3}│ {2}└─ \(none\)$/m);
       });
 
-      then('one probe tree, one tree per known stack, one verdict', () => {
+      // one ⛵ header per mascot (render.contract): each known stack is a branch of the
+      // probe tree, never a header of its own
+      then('one probe tree, one branch per known stack, one verdict', () => {
         const headers = scene.stdout
           .split('\n')
           .filter((line) => line.startsWith('⛵ aws.cloudformation.status'));
         expect(headers).toEqual([
           '⛵ aws.cloudformation.status --env prep',
-          '⛵ aws.cloudformation.status --stack svc-test-dev',
           '⛵ aws.cloudformation.status --env prep',
         ]);
+        expect(scene.stdout).toContain('   ├─ stack: svc-test-dev\n');
+        expect(scene.stdout).toContain('   └─ read: 1 stack(s)\n');
       });
 
       // the terminal mascot used to stand alone, so the run ended on a cat and no verdict.
@@ -451,8 +456,7 @@ describe('aws.cloudformation.status (contract renders)', () => {
             args: '--stack svc-test-prep',
             cwd: one,
             env: {
-              STUB_CFN_STACKS:
-                'svc-test-prep=DELETE_COMPLETE@2026-12-01',
+              STUB_CFN_STACKS: 'svc-test-prep=DELETE_COMPLETE@2026-12-01',
             },
           }),
           calls: () => getAwsCalls({ cwd: one }),
@@ -560,38 +564,41 @@ describe('aws.cloudformation.status (contract renders)', () => {
     });
   });
 
-  given('[case9] describe-stacks fails for another reason (expired token)', () => {
-    const scene = useBeforeAll(async () => {
-      const dir = setupRepo({ slug: 'cfn-status-denied' });
-      return {
-        result: runStatusWithStubs({
-          args: '--stack svc-test-prep',
-          cwd: dir,
-          env: { STUB_CFN_DENIED: '1' },
-        }),
-        calls: () => getAwsCalls({ cwd: dir }),
-      };
-    });
-
-    when('[t0] status runs', () => {
-      then('it exits 1 and surfaces the aws error as is', () => {
-        expect(scene.result.exitCode).toBe(1);
-        expect(scene.result.stderr).toContain('ExpiredToken');
+  given(
+    '[case9] describe-stacks fails for another reason (expired token)',
+    () => {
+      const scene = useBeforeAll(async () => {
+        const dir = setupRepo({ slug: 'cfn-status-denied' });
+        return {
+          result: runStatusWithStubs({
+            args: '--stack svc-test-prep',
+            cwd: dir,
+            env: { STUB_CFN_DENIED: '1' },
+          }),
+          calls: () => getAwsCalls({ cwd: dir }),
+        };
       });
 
-      then('it never reads the failure as a removed stack', () => {
-        expect(scene.result.stdout).not.toContain('removed:');
-        expect(
-          scene.calls().filter((call) => call.includes('list-stacks')),
-        ).toEqual([]);
-        expectHeaderTreeClosed(scene.result.stdout);
-      });
+      when('[t0] status runs', () => {
+        then('it exits 1 and surfaces the aws error as is', () => {
+          expect(scene.result.exitCode).toBe(1);
+          expect(scene.result.stderr).toContain('ExpiredToken');
+        });
 
-      then('the FULL stdout matches snapshot (visual vibecheck)', () => {
-        expect(scene.result.stdout).toMatchSnapshot();
+        then('it never reads the failure as a removed stack', () => {
+          expect(scene.result.stdout).not.toContain('removed:');
+          expect(
+            scene.calls().filter((call) => call.includes('list-stacks')),
+          ).toEqual([]);
+          expectHeaderTreeClosed(scene.result.stdout);
+        });
+
+        then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+          expect(scene.result.stdout).toMatchSnapshot();
+        });
       });
-    });
-  });
+    },
+  );
 
   given('[case10] a live stack, named', () => {
     const scene = useBeforeAll(async () => {
@@ -628,86 +635,89 @@ describe('aws.cloudformation.status (contract renders)', () => {
     });
   });
 
-  given('[case11] --env prep reads the prep stacks the repo deployed (F07)', () => {
-    // each repo declares its prep stage in shell: app-marketplace-web#439 deploys
-    // `-prep`, svc-app-usage-events `-dev`, svc-jobs both. the verb reads whichever
-    // cloudformation knows, rather than assume `-dev`.
-    const scene = useBeforeAll(async () => {
-      const prepOnly = setupRepo({ slug: 'cfn-status-prep-only' });
-      const both = setupRepo({ slug: 'cfn-status-prep-both' });
-      const neither = setupRepo({ slug: 'cfn-status-prep-neither' });
-      return {
-        prepOnly: runStatusWithStubs({
-          args: '--env prep',
-          cwd: prepOnly,
-          env: { STUB_CFN_STACKS: 'svc-test-prep=UPDATE_COMPLETE' },
-        }),
-        both: runStatusWithStubs({
-          args: '--env prep',
-          cwd: both,
-          env: {
-            STUB_CFN_STACKS:
-              'svc-test-dev=UPDATE_COMPLETE,svc-test-prep=UPDATE_COMPLETE',
-          },
-        }),
-        neither: runStatusWithStubs({
-          args: '--env prep',
-          cwd: neither,
-          env: { STUB_CFN_STACKS: 'svc-test-other=UPDATE_COMPLETE' },
-        }),
-      };
-    });
-
-    when('[t4] only the -prep stack is known', () => {
-      then('it reads svc-test-prep, and never svc-test-dev', () => {
-        expect(scene.prepOnly.exitCode).toBe(0);
-        expect(scene.prepOnly.stdout).toContain(
-          '⛵ aws.cloudformation.status --stack svc-test-prep',
-        );
-        expect(scene.prepOnly.stdout).not.toContain('svc-test-dev');
+  given(
+    '[case11] --env prep reads the prep stacks the repo deployed (F07)',
+    () => {
+      // each repo declares its prep stage in shell: app-marketplace-web#439 deploys
+      // `-prep`, svc-app-usage-events `-dev`, svc-jobs both. the verb reads whichever
+      // cloudformation knows, rather than assume `-dev`.
+      const scene = useBeforeAll(async () => {
+        const prepOnly = setupRepo({ slug: 'cfn-status-prep-only' });
+        const both = setupRepo({ slug: 'cfn-status-prep-both' });
+        const neither = setupRepo({ slug: 'cfn-status-prep-neither' });
+        return {
+          prepOnly: runStatusWithStubs({
+            args: '--env prep',
+            cwd: prepOnly,
+            env: { STUB_CFN_STACKS: 'svc-test-prep=UPDATE_COMPLETE' },
+          }),
+          both: runStatusWithStubs({
+            args: '--env prep',
+            cwd: both,
+            env: {
+              STUB_CFN_STACKS:
+                'svc-test-dev=UPDATE_COMPLETE,svc-test-prep=UPDATE_COMPLETE',
+            },
+          }),
+          neither: runStatusWithStubs({
+            args: '--env prep',
+            cwd: neither,
+            env: { STUB_CFN_STACKS: 'svc-test-other=UPDATE_COMPLETE' },
+          }),
+        };
       });
 
-      then('the FULL stdout matches snapshot (visual vibecheck)', () => {
-        expect(scene.prepOnly.stdout).toMatchSnapshot();
-      });
-    });
+      when('[t4] only the -prep stack is known', () => {
+        then('it reads svc-test-prep, and never svc-test-dev', () => {
+          expect(scene.prepOnly.exitCode).toBe(0);
+          expect(scene.prepOnly.stdout).toContain(
+            '   ├─ stack: svc-test-prep\n',
+          );
+          expect(scene.prepOnly.stdout).not.toContain('svc-test-dev');
+        });
 
-    when('[t6] both are known', () => {
-      then('one tree per stack, svc-test-prep first', () => {
-        expect(scene.both.exitCode).toBe(0);
-        const prepAt = scene.both.stdout.indexOf(
-          '⛵ aws.cloudformation.status --stack svc-test-prep',
-        );
-        const devAt = scene.both.stdout.indexOf(
-          '⛵ aws.cloudformation.status --stack svc-test-dev',
-        );
-        expect(prepAt).toBeGreaterThan(-1);
-        expect(devAt).toBeGreaterThan(prepAt);
+        then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+          expect(scene.prepOnly.stdout).toMatchSnapshot();
+        });
       });
 
-      then('the FULL stdout matches snapshot (visual vibecheck)', () => {
-        expect(scene.both.stdout).toMatchSnapshot();
+      when('[t6] both are known', () => {
+        then('one branch per stack, svc-test-prep first', () => {
+          expect(scene.both.exitCode).toBe(0);
+          const prepAt = scene.both.stdout.indexOf(
+            '   ├─ stack: svc-test-prep\n',
+          );
+          const devAt = scene.both.stdout.indexOf(
+            '   ├─ stack: svc-test-dev\n',
+          );
+          expect(prepAt).toBeGreaterThan(-1);
+          expect(devAt).toBeGreaterThan(prepAt);
+        });
+
+        then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+          expect(scene.both.stdout).toMatchSnapshot();
+        });
+
+        then('no line falls outside the tree vocabulary', () => {
+          expectNoStrayLines({ out: scene.both.stdout, artifact: '⛵' });
+        });
       });
 
-      then('no line falls outside the tree vocabulary', () => {
-        expectNoStrayLines({ out: scene.both.stdout, artifact: '⛵' });
-      });
-    });
+      when('[t1] neither is known', () => {
+        then('it exits 1 and names both stacks, with a hint to --stack', () => {
+          expect(scene.neither.exitCode).toBe(1);
+          expect(scene.neither.stdout).toContain('svc-test-prep');
+          expect(scene.neither.stdout).toContain('svc-test-dev');
+          expect(scene.neither.stdout).toContain(
+            'hint: check --env, or name the stack with --stack <name>',
+          );
+          expectHeaderTreeClosed(scene.neither.stdout);
+        });
 
-    when('[t1] neither is known', () => {
-      then('it exits 1 and names both stacks, with a hint to --stack', () => {
-        expect(scene.neither.exitCode).toBe(1);
-        expect(scene.neither.stdout).toContain('svc-test-prep');
-        expect(scene.neither.stdout).toContain('svc-test-dev');
-        expect(scene.neither.stdout).toContain(
-          'hint: check --env, or name the stack with --stack <name>',
-        );
-        expectHeaderTreeClosed(scene.neither.stdout);
+        then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+          expect(scene.neither.stdout).toMatchSnapshot();
+        });
       });
-
-      then('the FULL stdout matches snapshot (visual vibecheck)', () => {
-        expect(scene.neither.stdout).toMatchSnapshot();
-      });
-    });
-  });
+    },
+  );
 });

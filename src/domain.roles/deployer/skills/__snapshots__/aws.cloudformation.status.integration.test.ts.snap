@@ -98,14 +98,13 @@ exports[`aws.cloudformation.status (contract renders) given: [case5] the status 
 ⛵ aws.cloudformation.status --env prep
    ├─ env: prep
    ├─ eyes on target...
-   └─ prep stacks known: svc-test-dev
-
-⛵ aws.cloudformation.status --stack svc-test-dev
+   ├─ prep stacks known: svc-test-dev
    ├─ stack: svc-test-dev
-   ├─ status: UPDATE_COMPLETE
-   ├─ reason: (none)
-   └─ failed events
-      └─ (none)
+   │  ├─ status: UPDATE_COMPLETE
+   │  ├─ reason: (none)
+   │  └─ failed events
+   │     └─ (none)
+   └─ read: 1 stack(s)
 
 🐈 smooth sailin!
 
@@ -211,14 +210,13 @@ exports[`aws.cloudformation.status (contract renders) given: [case11] --env prep
 ⛵ aws.cloudformation.status --env prep
    ├─ env: prep
    ├─ eyes on target...
-   └─ prep stacks known: svc-test-prep
-
-⛵ aws.cloudformation.status --stack svc-test-prep
+   ├─ prep stacks known: svc-test-prep
    ├─ stack: svc-test-prep
-   ├─ status: UPDATE_COMPLETE
-   ├─ reason: (none)
-   └─ failed events
-      └─ (none)
+   │  ├─ status: UPDATE_COMPLETE
+   │  ├─ reason: (none)
+   │  └─ failed events
+   │     └─ (none)
+   └─ read: 1 stack(s)
 
 🐈 smooth sailin!
 
@@ -233,21 +231,18 @@ exports[`aws.cloudformation.status (contract renders) given: [case11] --env prep
 ⛵ aws.cloudformation.status --env prep
    ├─ env: prep
    ├─ eyes on target...
-   └─ prep stacks known: svc-test-prep, svc-test-dev
-
-⛵ aws.cloudformation.status --stack svc-test-prep
+   ├─ prep stacks known: svc-test-prep, svc-test-dev
    ├─ stack: svc-test-prep
-   ├─ status: UPDATE_COMPLETE
-   ├─ reason: (none)
-   └─ failed events
-      └─ (none)
-
-⛵ aws.cloudformation.status --stack svc-test-dev
+   │  ├─ status: UPDATE_COMPLETE
+   │  ├─ reason: (none)
+   │  └─ failed events
+   │     └─ (none)
    ├─ stack: svc-test-dev
-   ├─ status: UPDATE_COMPLETE
-   ├─ reason: (none)
-   └─ failed events
-      └─ (none)
+   │  ├─ status: UPDATE_COMPLETE
+   │  ├─ reason: (none)
+   │  └─ failed events
+   │     └─ (none)
+   └─ read: 2 stack(s)
 
 🐈 smooth sailin!
 

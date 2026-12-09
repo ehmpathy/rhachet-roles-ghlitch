@@ -1,5 +1,3 @@
-import { rmSync } from 'node:fs';
-import { join } from 'node:path';
 import { genTempDir, given, then, useBeforeAll, when } from 'test-fns';
 
 import {
@@ -7,6 +5,8 @@ import {
   PATH_WITHOUT_RHX,
 } from '@src/domain.roles/.test/runRoleSkill';
 
+import { rmSync } from 'node:fs';
+import { join } from 'node:path';
 import {
   DEPLOYER_FIXTURE,
   runDeployerSkill,
@@ -493,11 +493,14 @@ describe('deploy (contract renders)', () => {
         expect(scene.drift.stdout).toContain('npm-run: deploy:');
       });
 
-      then('stdout names the declared node, its source, and the host node', () => {
-        expect(scene.drift.stdout).toContain(
-          '   ├─ node: v22.21.0 (from .nvmrc; host has v22.11.0, run via fnm)',
-        );
-      });
+      then(
+        'stdout names the declared node, its source, and the host node',
+        () => {
+          expect(scene.drift.stdout).toContain(
+            '   ├─ node: v22.21.0 (from .nvmrc; host has v22.11.0, run via fnm)',
+          );
+        },
+      );
 
       then('the FULL stdout matches snapshot (visual vibecheck)', () => {
         expect(scene.drift.stdout).toMatchSnapshot();
@@ -550,9 +553,7 @@ describe('deploy (contract renders)', () => {
         expect(scene.offline.stdout).toContain(
           '   └─ halted: fnm could not install node v22.21.0',
         );
-        expect(scene.offline.stdout).toContain(
-          'hint: fnm install v22.21.0',
-        );
+        expect(scene.offline.stdout).toContain('hint: fnm install v22.21.0');
       });
 
       then('the FULL stdout matches snapshot (visual vibecheck)', () => {
@@ -569,110 +570,131 @@ describe('deploy (contract renders)', () => {
     });
   });
 
-  given('[case9] deploy --env prep runs the prep command the repo declares', () => {
-    // the current practice names its prep deploy `deploy:prep` (svc-app-usage-events); the
-    // prior one `deploy:dev`. a hardcoded `deploy:dev` failed on every upgraded repo with
-    // `ERR_PNPM_NO_SCRIPT`, so the verb reads the command table instead.
-    const scene = useBeforeAll(async () => {
-      const prep = setupRepo({ slug: 'deploy-cmd-prep', declares: 'deploy-prep' });
-      const dev = setupRepo({ slug: 'deploy-cmd-dev', declares: 'deploy-dev' });
-      const both = setupRepo({ slug: 'deploy-cmd-both', declares: 'deploy-both' });
-      const none = setupRepo({ slug: 'deploy-cmd-none', declares: 'deploy-none' });
-      return {
-        prep: runDeployWithStubs({ args: '--env prep', cwd: prep }),
-        dev: runDeployWithStubs({ args: '--env prep', cwd: dev }),
-        both: runDeployWithStubs({ args: '--env prep', cwd: both }),
-        none: runDeployWithStubs({ args: '--env prep', cwd: none }),
-      };
-    });
+  given(
+    '[case9] deploy --env prep runs the prep command the repo declares',
+    () => {
+      // the current practice names its prep deploy `deploy:prep` (svc-app-usage-events); the
+      // prior one `deploy:dev`. a hardcoded `deploy:dev` failed on every upgraded repo with
+      // `ERR_PNPM_NO_SCRIPT`, so the verb reads the command table instead.
+      const scene = useBeforeAll(async () => {
+        const prep = setupRepo({
+          slug: 'deploy-cmd-prep',
+          declares: 'deploy-prep',
+        });
+        const dev = setupRepo({
+          slug: 'deploy-cmd-dev',
+          declares: 'deploy-dev',
+        });
+        const both = setupRepo({
+          slug: 'deploy-cmd-both',
+          declares: 'deploy-both',
+        });
+        const none = setupRepo({
+          slug: 'deploy-cmd-none',
+          declares: 'deploy-none',
+        });
+        return {
+          prep: runDeployWithStubs({ args: '--env prep', cwd: prep }),
+          dev: runDeployWithStubs({ args: '--env prep', cwd: dev }),
+          both: runDeployWithStubs({ args: '--env prep', cwd: both }),
+          none: runDeployWithStubs({ args: '--env prep', cwd: none }),
+        };
+      });
 
-    when('[t0] the repo declares deploy:prep', () => {
-      then('npm run deploy:prep runs', () => {
-        expect(scene.prep.exitCode).toBe(0);
-        expect(scene.prep.stdout).toContain('npm-run: deploy:prep');
-        expect(scene.prep.stdout).toContain(
-          '   ├─ command: deploy:prep (declared in package.json)',
+      when('[t0] the repo declares deploy:prep', () => {
+        then('npm run deploy:prep runs', () => {
+          expect(scene.prep.exitCode).toBe(0);
+          expect(scene.prep.stdout).toContain('npm-run: deploy:prep');
+          expect(scene.prep.stdout).toContain(
+            '   ├─ command: deploy:prep (declared in package.json)',
+          );
+        });
+
+        then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+          expect(scene.prep.stdout).toMatchSnapshot();
+        });
+      });
+
+      when('[t1] the repo declares only deploy:dev', () => {
+        then('npm run deploy:dev runs', () => {
+          expect(scene.dev.exitCode).toBe(0);
+          expect(scene.dev.stdout).toContain('npm-run: deploy:dev');
+        });
+      });
+
+      when('[t2] the repo declares both (F02)', () => {
+        then('deploy:prep wins', () => {
+          expect(scene.both.exitCode).toBe(0);
+          expect(scene.both.stdout).toContain('npm-run: deploy:prep');
+          expect(scene.both.stdout).not.toContain('npm-run: deploy:dev');
+        });
+      });
+
+      when('[t3] the repo declares neither (F04)', () => {
+        then(
+          'it is a constraint error (exit 2) before any credential read',
+          () => {
+            expect(scene.none.exitCode).toBe(2);
+            expect(scene.none.stdout).not.toContain('export credentials from');
+            expect(scene.none.stdout).not.toContain('npm-run:');
+          },
         );
+
+        then('the belay names both commands and the fix', () => {
+          expect(scene.none.stdout).toContain(
+            'package.json declares no prep deploy command',
+          );
+          expect(scene.none.stdout).toContain(
+            'fix: add a `deploy:prep` command (or `deploy:dev` on the prior practice)',
+          );
+          expectHeaderTreeClosed(scene.none.stdout);
+        });
+
+        then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+          expect(scene.none.stdout).toMatchSnapshot();
+        });
+      });
+    },
+  );
+
+  given(
+    '[case8] a partial .nvmrc is matched at a segment boundary (F01)',
+    () => {
+      const scene = useBeforeAll(async () => {
+        const major = setupRepo({ slug: 'deploy-node-major', nvmrc: '22' });
+        const minor = setupRepo({ slug: 'deploy-node-minor', nvmrc: '22.2' });
+        return {
+          major: runDeployWithStubs({
+            args: '--env prep',
+            cwd: major,
+            env: { STUB_NODE_VERSION: 'v22.11.0' },
+          }),
+          minor: runDeployWithStubs({
+            args: '--env prep',
+            cwd: minor,
+            env: { STUB_NODE_VERSION: 'v22.21.0' },
+          }),
+        };
       });
 
-      then('the FULL stdout matches snapshot (visual vibecheck)', () => {
-        expect(scene.prep.stdout).toMatchSnapshot();
-      });
-    });
-
-    when('[t1] the repo declares only deploy:dev', () => {
-      then('npm run deploy:dev runs', () => {
-        expect(scene.dev.exitCode).toBe(0);
-        expect(scene.dev.stdout).toContain('npm-run: deploy:dev');
-      });
-    });
-
-    when('[t2] the repo declares both (F02)', () => {
-      then('deploy:prep wins', () => {
-        expect(scene.both.exitCode).toBe(0);
-        expect(scene.both.stdout).toContain('npm-run: deploy:prep');
-        expect(scene.both.stdout).not.toContain('npm-run: deploy:dev');
-      });
-    });
-
-    when('[t3] the repo declares neither (F04)', () => {
-      then('it is a constraint error (exit 2) before any credential read', () => {
-        expect(scene.none.exitCode).toBe(2);
-        expect(scene.none.stdout).not.toContain('export credentials from');
-        expect(scene.none.stdout).not.toContain('npm-run:');
+      when('[t0] .nvmrc is `22` and the host is v22.11.0', () => {
+        then('the host satisfies it, so no fnm runs', () => {
+          expect(scene.major.exitCode).toBe(0);
+          expect(scene.major.stdout).toContain(
+            '   ├─ node: 22 (from .nvmrc; host matches)',
+          );
+          expect(scene.major.stdout).not.toContain('fnm-exec:');
+        });
       });
 
-      then('the belay names both commands and the fix', () => {
-        expect(scene.none.stdout).toContain(
-          'package.json declares no prep deploy command',
-        );
-        expect(scene.none.stdout).toContain(
-          'fix: add a `deploy:prep` command (or `deploy:dev` on the prior practice)',
-        );
-        expectHeaderTreeClosed(scene.none.stdout);
+      when('[t1] .nvmrc is `22.2` and the host is v22.21.0', () => {
+        then('22.21 is not 22.2, so the drift runs via fnm', () => {
+          // a bare prefix test would read `22.21.0` as a match for `22.2`; only a match at
+          // the segment boundary keeps the two apart
+          expect(scene.minor.exitCode).toBe(0);
+          expect(scene.minor.stdout).toContain('fnm-exec: node 22.2');
+        });
       });
-
-      then('the FULL stdout matches snapshot (visual vibecheck)', () => {
-        expect(scene.none.stdout).toMatchSnapshot();
-      });
-    });
-  });
-
-  given('[case8] a partial .nvmrc is matched at a segment boundary (F01)', () => {
-    const scene = useBeforeAll(async () => {
-      const major = setupRepo({ slug: 'deploy-node-major', nvmrc: '22' });
-      const minor = setupRepo({ slug: 'deploy-node-minor', nvmrc: '22.2' });
-      return {
-        major: runDeployWithStubs({
-          args: '--env prep',
-          cwd: major,
-          env: { STUB_NODE_VERSION: 'v22.11.0' },
-        }),
-        minor: runDeployWithStubs({
-          args: '--env prep',
-          cwd: minor,
-          env: { STUB_NODE_VERSION: 'v22.21.0' },
-        }),
-      };
-    });
-
-    when('[t0] .nvmrc is `22` and the host is v22.11.0', () => {
-      then('the host satisfies it, so no fnm runs', () => {
-        expect(scene.major.exitCode).toBe(0);
-        expect(scene.major.stdout).toContain(
-          '   ├─ node: 22 (from .nvmrc; host matches)',
-        );
-        expect(scene.major.stdout).not.toContain('fnm-exec:');
-      });
-    });
-
-    when('[t1] .nvmrc is `22.2` and the host is v22.21.0', () => {
-      then('22.21 is not 22.2, so the drift runs via fnm', () => {
-        // a bare prefix test would read `22.21.0` as a match for `22.2`; only a match at
-        // the segment boundary keeps the two apart
-        expect(scene.minor.exitCode).toBe(0);
-        expect(scene.minor.stdout).toContain('fnm-exec: node 22.2');
-      });
-    });
-  });
+    },
+  );
 });
