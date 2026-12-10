@@ -8,6 +8,8 @@ exports[`provision.declastruct (as a consumer receives it) given: [case1] the gh
 
 ⛵ provision.declastruct
 
+provision remote resources (aws, github) from a declastruct wish: plan, then apply
+
 usage:
   rhx provision.declastruct --wish <path> --env <env> --mode <mode>
 

@@ -1246,6 +1246,10 @@ describe('provision.terraform (contract renders)', () => {
       then('the granted use is still there to spend', () => {
         expect(scene.refused.after.exitCode).toBe(0);
       });
+
+      then('the prod render matches snapshot', () => {
+        expect(scene.refused.tf.stdout).toMatchSnapshot();
+      });
     });
 
     when('[t1] the pin is declared in json', () => {
@@ -1257,6 +1261,10 @@ describe('provision.terraform (contract renders)', () => {
 
       then('the granted use is still there to spend', () => {
         expect(scene.json.after.exitCode).toBe(0);
+      });
+
+      then('the prod render matches snapshot', () => {
+        expect(scene.json.tf.stdout).toMatchSnapshot();
       });
     });
   });
@@ -1330,6 +1338,10 @@ describe('provision.terraform (contract renders)', () => {
         expect(scene.stdout).toContain('blocked: not in a git repo');
         expect(scene.stdout).not.toContain('directory not found');
         expectHeaderTreeClosed(scene.stdout);
+      });
+
+      then('the render matches snapshot', () => {
+        expect(scene.stdout).toMatchSnapshot();
       });
     });
   });

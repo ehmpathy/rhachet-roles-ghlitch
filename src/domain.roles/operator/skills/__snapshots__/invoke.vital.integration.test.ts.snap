@@ -113,6 +113,15 @@ exports[`invoke.vital (contract renders) given: [case6] the credential read find
 "
 `;
 
+exports[`invoke.vital (contract renders) given: [case6] the credential read finds no profile when: [t1] the credential export fails (a lapsed session) then: the render matches snapshot 1`] = `
+"🐈 wet paws...
+
+🦺 invoke.vital
+   ├─ absent credentials from profile stub-aws-profile
+   └─ hint: rhx keyrack unlock --owner ehmpath --env prep
+"
+`;
+
 exports[`invoke.vital (contract renders) given: [case7] the vital is invoked when: [t0] the vital succeeds then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
 "🐈 chartin course...
 

@@ -185,3 +185,25 @@ exports[`use.vpc.tunnel given: [case10] the ssm path opens the tunnel, and FRAME
    └─ tunnel open: aws.ssmproxy.ahbodedb.prep:15432
 "
 `;
+
+exports[`use.vpc.tunnel given: [case10] the ssm path opens the tunnel, and FRAMES its children when: [t1] the credential export fails (a lapsed session) then: the render matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+🦺 use.vpc.tunnel --env prep
+   ├─ env: prep
+   ├─ unlock the keyrack...
+   │  ├─
+   │  │
+   │  │  🔓 keyrack unlock
+   │  │     └─ stub: opened for the requested env
+   │  │
+   │  └─
+   └─ halted: absent credentials
+
+🐈 wet paws...
+
+🦺 use.vpc.tunnel
+   ├─ absent credentials for env=prep (keyrack AWS_PROFILE, or its export)
+   └─ hint: rhx keyrack unlock --owner ehmpath --env prep
+"
+`;

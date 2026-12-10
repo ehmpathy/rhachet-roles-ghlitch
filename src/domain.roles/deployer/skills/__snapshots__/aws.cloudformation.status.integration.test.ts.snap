@@ -5,6 +5,8 @@ exports[`aws.cloudformation.status (contract renders) given: [case1] help is req
 
 ⛵ aws.cloudformation.status
 
+read a stack's status and its failed events, live or removed (read only)
+
 usage:
   rhx aws.cloudformation.status --env <env>
   rhx aws.cloudformation.status --stack <name>
@@ -12,6 +14,12 @@ usage:
 options:
   --env    environment: prep or prod (prep reads each of <service>-prep, <service>-dev it finds)
   --stack  explicit stack name (overrides --env)
+
+reads, from the repo root:
+  package.json  its name is <service>; --env prod reads <service>-prod
+
+example:
+  rhx aws.cloudformation.status --env prep
 "
 `;
 
@@ -19,7 +27,8 @@ exports[`aws.cloudformation.status (contract renders) given: [case2] argument co
 "🐈 belay that...
 
 ⛵ aws.cloudformation.status
-   └─ --env or --stack is required
+   ├─ absent required arg: --env or --stack
+   └─ must be: --env prep|prod, or --stack <name>
 "
 `;
 
@@ -92,6 +101,38 @@ exports[`aws.cloudformation.status (contract renders) given: [case4] the credent
 "
 `;
 
+exports[`aws.cloudformation.status (contract renders) given: [case4] the credential read finds no profile when: [t2] --stack names a stack of one account then: the --stack with --env render matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+⛵ aws.cloudformation.status --stack custom-stack
+   ├─ stack: custom-stack
+   ├─ eyes on target...
+   └─ halted: absent credentials
+
+🐈 wet paws...
+
+⛵ aws.cloudformation.status
+   ├─ absent AWS_PROFILE from keyrack for env=prod
+   └─ hint: rhx keyrack unlock --owner ehmpath --env prod
+"
+`;
+
+exports[`aws.cloudformation.status (contract renders) given: [case4] the credential read finds no profile when: [t2] --stack names a stack of one account then: the -prod stack render matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+⛵ aws.cloudformation.status --stack svc-test-prod
+   ├─ stack: svc-test-prod
+   ├─ eyes on target...
+   └─ halted: absent credentials
+
+🐈 wet paws...
+
+⛵ aws.cloudformation.status
+   ├─ absent AWS_PROFILE from keyrack for env=prod
+   └─ hint: rhx keyrack unlock --owner ehmpath --env prod
+"
+`;
+
 exports[`aws.cloudformation.status (contract renders) given: [case5] the status runs to completion with no failed events when: [t0] the stack is healthy then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
 "🐈 chartin course...
 
@@ -101,7 +142,7 @@ exports[`aws.cloudformation.status (contract renders) given: [case5] the status 
    ├─ prep stacks known: svc-test-dev
    ├─ stack: svc-test-dev
    │  ├─ status: UPDATE_COMPLETE
-   │  ├─ reason: (none)
+   │  ├─ status reason: (none)
    │  └─ failed events
    │     └─ (none)
    └─ read: 1 stack
@@ -120,7 +161,7 @@ exports[`aws.cloudformation.status (contract renders) given: [case6] the stack h
    ├─ stack: svc-test-prod
    ├─ eyes on target...
    ├─ status: UPDATE_ROLLBACK_FAILED
-   ├─ reason: update failed on [ApiHandlerLambdaFunction]
+   ├─ status reason: update failed on [ApiHandlerLambdaFunction]
    └─ failed events
       ├─ 2026-08-12 [time] TheStackItself (UPDATE_ROLLBACK_FAILED)
       │  └─ resource did not stabilize
@@ -142,7 +183,7 @@ exports[`aws.cloudformation.status (contract renders) given: [case7] a stack nam
    ├─ eyes on target...
    ├─ removed: read by its stack id arn:aws:cloudformation:us-east-1:000000000000:stack/svc-test-prep/stub-id-1
    ├─ status: DELETE_COMPLETE
-   ├─ reason: (none)
+   ├─ status reason: (none)
    └─ failed events
       └─ 2026-12-01 [time] SsrLambdaFunction (CREATE_FAILED)
          └─ Resource handler returned message: Unzipped size must be smaller than 262144000 bytes
@@ -162,8 +203,34 @@ exports[`aws.cloudformation.status (contract renders) given: [case7] a stack nam
    ├─ eyes on target...
    ├─ removed: read by its stack id arn:aws:cloudformation:us-east-1:000000000000:stack/svc-test-prep/stub-id-1
    ├─ status: DELETE_COMPLETE
-   ├─ reason: (none)
+   ├─ status reason: (none)
    └─ failed events
+      └─ 2026-12-01 [time] SsrLambdaFunction (CREATE_FAILED)
+         └─ Resource handler returned message: Unzipped size must be smaller than 262144000 bytes
+
+🐈 smooth sailin!
+
+⛵ aws.cloudformation.status --stack svc-test-prep
+   └─ status: DELETE_COMPLETE
+"
+`;
+
+exports[`aws.cloudformation.status (contract renders) given: [case7] a stack name with no live stack and removed stacks when: [t2] the failed create cascaded "Resource creation cancelled" across its peers then: the render matches snapshot (times masked) 1`] = `
+"🐈 chartin course...
+
+⛵ aws.cloudformation.status --stack svc-test-prep
+   ├─ stack: svc-test-prep
+   ├─ eyes on target...
+   ├─ removed: read by its stack id arn:aws:cloudformation:us-east-1:000000000000:stack/svc-test-prep/stub-id-1
+   ├─ status: DELETE_COMPLETE
+   ├─ status reason: (none)
+   └─ failed events
+      ├─ 2026-12-01 [time] ApiGatewayRestApi (CREATE_FAILED)
+      │  └─ Resource creation cancelled
+      ├─ 2026-12-01 [time] IamRoleLambdaExecution (CREATE_FAILED)
+      │  └─ Resource creation cancelled
+      ├─ 2026-12-01 [time] ServerlessDeploymentBucket (CREATE_FAILED)
+      │  └─ Resource creation cancelled
       └─ 2026-12-01 [time] SsrLambdaFunction (CREATE_FAILED)
          └─ Resource handler returned message: Unzipped size must be smaller than 262144000 bytes
 
@@ -211,7 +278,7 @@ exports[`aws.cloudformation.status (contract renders) given: [case10] a live sta
    ├─ stack: svc-test-prep
    ├─ eyes on target...
    ├─ status: UPDATE_COMPLETE
-   ├─ reason: (none)
+   ├─ status reason: (none)
    └─ failed events
       └─ (none)
 
@@ -246,13 +313,13 @@ exports[`aws.cloudformation.status (contract renders) given: [case11] --env prep
    ├─ prep stacks known: svc-test-prep, svc-test-dev
    ├─ stack: svc-test-prep
    │  ├─ status: UPDATE_COMPLETE
-   │  ├─ reason: (none)
+   │  ├─ status reason: (none)
    │  └─ failed events
    │     └─ (none)
    ├─ stack: svc-test-dev
    │  ├─ removed: read by its stack id arn:aws:cloudformation:us-east-1:000000000000:stack/svc-test-dev/stub-id-2
    │  ├─ status: DELETE_COMPLETE
-   │  ├─ reason: (none)
+   │  ├─ status reason: (none)
    │  └─ failed events
    │     └─ 2026-12-01 [time] SsrLambdaFunction (CREATE_FAILED)
    │        └─ Resource handler returned message: Unzipped size must be smaller than 262144000 bytes
@@ -276,13 +343,13 @@ exports[`aws.cloudformation.status (contract renders) given: [case11] --env prep
    ├─ stack: svc-test-prep
    │  ├─ removed: read by its stack id arn:aws:cloudformation:us-east-1:000000000000:stack/svc-test-prep/stub-id-2
    │  ├─ status: DELETE_COMPLETE
-   │  ├─ reason: (none)
+   │  ├─ status reason: (none)
    │  └─ failed events
    │     └─ 2026-12-01 [time] SsrLambdaFunction (CREATE_FAILED)
    │        └─ Resource handler returned message: Unzipped size must be smaller than 262144000 bytes
    ├─ stack: svc-test-dev
    │  ├─ status: UPDATE_COMPLETE
-   │  ├─ reason: (none)
+   │  ├─ status reason: (none)
    │  └─ failed events
    │     └─ (none)
    └─ read: 2 stacks
@@ -304,7 +371,7 @@ exports[`aws.cloudformation.status (contract renders) given: [case11] --env prep
    ├─ prep stacks known: svc-test-prep
    ├─ stack: svc-test-prep
    │  ├─ status: UPDATE_COMPLETE
-   │  ├─ reason: (none)
+   │  ├─ status reason: (none)
    │  └─ failed events
    │     └─ (none)
    └─ read: 1 stack
@@ -325,12 +392,12 @@ exports[`aws.cloudformation.status (contract renders) given: [case11] --env prep
    ├─ prep stacks known: svc-test-prep, svc-test-dev
    ├─ stack: svc-test-prep
    │  ├─ status: UPDATE_COMPLETE
-   │  ├─ reason: (none)
+   │  ├─ status reason: (none)
    │  └─ failed events
    │     └─ (none)
    ├─ stack: svc-test-dev
    │  ├─ status: UPDATE_COMPLETE
-   │  ├─ reason: (none)
+   │  ├─ status reason: (none)
    │  └─ failed events
    │     └─ (none)
    └─ read: 2 stacks
@@ -382,7 +449,7 @@ exports[`aws.cloudformation.status (contract renders) given: [case13] --env prep
    ├─ prep stacks known: svc-test-prep, svc-test-dev
    ├─ stack: svc-test-prep
    │  └─ halted: aws error
-   └─ halted: at stack svc-test-prep
+   └─ halted: aws error at stack svc-test-prep
 
 🐈 wet paws...
 
@@ -403,5 +470,32 @@ exports[`aws.cloudformation.status (contract renders) given: [case14] --env prep
 
 💥 MalfunctionError: list-stacks returned a reply jq could not read
    └─ hint: rerun; if it repeats, check the aws cli version
+"
+`;
+
+exports[`aws.cloudformation.status (contract renders) given: [case15] the repo root holds no usable package.json when: [t0] package.json is absent then: the render matches snapshot 1`] = `
+"🐈 belay that...
+
+⛵ aws.cloudformation.status
+   ├─ no package.json at the repo root (<repo>)
+   └─ fix: run from the service repo whose package.json names the service
+"
+`;
+
+exports[`aws.cloudformation.status (contract renders) given: [case15] the repo root holds no usable package.json when: [t1] package.json is not json then: the render matches snapshot 1`] = `
+"🐈 belay that...
+
+⛵ aws.cloudformation.status
+   ├─ package.json at the repo root is not valid json (the jq error is above)
+   └─ fix: repair <repo>/package.json, then retry
+"
+`;
+
+exports[`aws.cloudformation.status (contract renders) given: [case16] the verb runs outside a git repo when: [t0] status runs then: the render matches snapshot 1`] = `
+"🐈 belay that...
+
+⛵ aws.cloudformation.status
+   ├─ not in a git repo (the git error is above)
+   └─ fix: run from the service repo whose package.json names the service
 "
 `;

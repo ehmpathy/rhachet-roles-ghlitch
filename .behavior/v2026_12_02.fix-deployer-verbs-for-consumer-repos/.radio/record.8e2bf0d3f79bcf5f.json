@@ -1,0 +1,19 @@
+{
+  "key": "8e2bf0d3f79bcf5f",
+  "kind": "create",
+  "repo": {
+    "owner": "ehmpathy",
+    "name": "rhachet-roles-ghlitch"
+  },
+  "exid": null,
+  "title": "chore(deployer): deploy proves the repo's package runner exists under the fnm node",
+  "description": "# 🌙 dream: deploy proves the repo's package runner exists under the fnm node\n\n- kind: chore\n- owner: ghlitch/deployer\n- caught: 2026-12-09\n\n## .the cue that fired\n\npeer review i004 (enroll-impl-behavior-intent, F1): after #439, app-marketplace-web is a pnpm repo whose deploy runs via `fnm exec` on a node fnm may have just installed.\n\n## .the gap, precisely\n\n- corepack shims are per node install, so a node fnm just fetched may hold no `pnpm`\n- `deploy` hands `npm run deploy:*` to that node; a deploy command that calls `pnpm` then dies deep in the build with `pnpm: command not found`\n- no belay, no test: the stubs cannot show it\n\n## .the shape of the fix\n\n- when the repo declares pnpm (`packageManager` in package.json, or a `pnpm-lock.yaml`), probe `pnpm --version` under the chosen runner before the credential read\n- absent → belay exit 2: name the node and the fix (`corepack enable` under that node)\n- clamp: a stub `pnpm` that answers only under a marked node, and a case for each shape\n\n## .why it is not done in this round\n\nthe probe adds a new contract (a package-manager read) the wish never named; it wants the app-marketplace-web proof after #439 to say which shape the real failure takes.",
+  "status": null,
+  "via": "gh.issues",
+  "auth": "as-human",
+  "idem": "findsert",
+  "heldSeq": 6,
+  "recordStatus": "DELIVERED",
+  "reason": null,
+  "deliveredExid": "264"
+}

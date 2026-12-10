@@ -36,6 +36,8 @@ show_help() {
   echo ""
   echo "⛵ aws.cloudformation.status"
   echo ""
+  echo "read a stack's status and its failed events, live or removed (read only)"
+  echo ""
   echo "usage:"
   echo "  rhx aws.cloudformation.status --env <env>"
   echo "  rhx aws.cloudformation.status --stack <name>"
@@ -43,6 +45,12 @@ show_help() {
   echo "options:"
   echo "  --env    environment: prep or prod (prep reads each of <service>-prep, <service>-dev it finds)"
   echo "  --stack  explicit stack name (overrides --env)"
+  echo ""
+  echo "reads, from the repo root:"
+  echo "  package.json  its name is <service>; --env prod reads <service>-prod"
+  echo ""
+  echo "example:"
+  echo "  rhx aws.cloudformation.status --env prep"
   exit 0
 }
 
@@ -190,7 +198,8 @@ else
   echo "🐈 belay that..."
   echo ""
   echo "⛵ aws.cloudformation.status"
-  echo "   └─ --env or --stack is required"
+  echo "   ├─ absent required arg: --env or --stack"
+  echo "   └─ must be: --env prep|prod, or --stack <name>"
   exit 2
 fi
 
@@ -236,7 +245,7 @@ halt_open_tree() {
   done
   if [[ "$depth" != '   ' ]]; then
     echo "${depth}└─ halted: $reason"
-    echo "   └─ halted: at stack $at"
+    echo "   └─ halted: $reason at stack $at"
   fi
   if [[ "$depth" == '   ' ]]; then
     echo "   └─ halted: $reason"
@@ -510,7 +519,7 @@ render_stack_view() {
 
   if [[ -n "$removed_id" ]]; then echo "${depth}├─ removed: read by its stack id $removed_id"; fi
   echo "${depth}├─ status: $(as_stack_status view="$view")"
-  echo "${depth}├─ reason: ${reason:-(none)}"
+  echo "${depth}├─ status reason: ${reason:-(none)}"
   echo "${depth}└─ failed events"
   if [[ -z "$events_render" ]]; then
     echo "${depth}   └─ (none)"

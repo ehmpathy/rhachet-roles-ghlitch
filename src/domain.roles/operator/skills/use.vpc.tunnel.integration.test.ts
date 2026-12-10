@@ -46,6 +46,8 @@ const runSkill = (input: {
   // takes the keyrack branch and reaches the wrapped tools through the stub bin. absent,
   // the legacy behavior holds: creds set, keyrack skipped, host PATH.
   path?: string;
+  // stub switches a case declares on top of the hermetic base (e.g. STUB_AWS_EXPORT_FAILS)
+  env?: Record<string, string>;
 }): { stdout: string; stderr: string; exitCode: number } => {
   const skillPath = `${__dirname}/use.vpc.tunnel.sh`;
 
@@ -74,6 +76,7 @@ const runSkill = (input: {
           AWS_ACCESS_KEY_ID: 'test-skip-keyrack',
           AWS_SECRET_ACCESS_KEY: 'test-skip-keyrack',
         }),
+    ...input.env,
   };
 
   try {
@@ -570,6 +573,52 @@ describe('use.vpc.tunnel', () => {
           expect(
             stubbed.stdout.split(`${__dirname}/`).join('<SKILL_DIR>/'),
           ).toMatchSnapshot();
+        });
+      });
+
+      // the same ssm path, with the aws session lapsed: the credential export fails. a bare
+      // capture under set -e used to exit here with the 🦺 tree still open (no `└─`), and
+      // with no keyrack fix named
+      const lapsed = useBeforeAll(async () => {
+        const dir = genTempDir({
+          slug: 'use-vpc-tunnel-lapsed',
+          git: true,
+          symlink: [{ at: 'node_modules', to: 'node_modules' }],
+        });
+        setStubConfig({
+          cwd: dir,
+          bastionExid: 'vpc-main-bastion',
+          clusterName: 'ahbodedb-prep',
+          account: '123456789012',
+          host: 'aws.ssmproxy.ahbodedb.prep',
+          port: '15432',
+        });
+        const nodeDir = dirname(
+          execSync('which node', { encoding: 'utf-8' }).trim(),
+        );
+        return runSkill({
+          args: '--env prep',
+          cwd: dir,
+          path: `${genStubBinPath({ cwd: dir })}:${nodeDir}`,
+          env: { STUB_AWS_EXPORT_FAILS: '1' },
+        });
+      });
+
+      when('[t1] the credential export fails (a lapsed session)', () => {
+        then('it halts with the tree closed and names the keyrack fix', () => {
+          expect(lapsed.exitCode).toBe(1);
+          expect(lapsed.stdout).toContain('   └─ halted: absent credentials');
+          expect(lapsed.stdout).toContain(
+            '   └─ hint: rhx keyrack unlock --owner ehmpath --env prep\n',
+          );
+        });
+
+        then('it never reaches the tunnel', () => {
+          expect(lapsed.stdout).not.toContain('declastruct-argv:');
+        });
+
+        then('the render matches snapshot (visual vibecheck)', () => {
+          expect(lapsed.stdout).toMatchSnapshot();
         });
       });
     },

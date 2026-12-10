@@ -239,7 +239,7 @@ if [[ "${1:-}" == "cloudformation" && "${2:-}" == "describe-stacks" ]]; then
   # expects json, and jq would yield an empty status the skill then renders as truth.
   # `-` not `:-` on the reason: a caller that sets STUB_CFN_REASON='' means "this stack
   # carries NO reason", and `:-` would treat that empty value as unset and hand back the
-  # default anyway. that is not a stub nicety — it decides whether the `reason: (none)`
+  # default anyway. that is not a stub nicety — it decides whether the `status reason: (none)`
   # arm is ever reached, or whether the populated arm stands for both.
   if [[ "$*" == *"--query"* ]]; then
     echo "${STUB_CFN_STATUS:-UPDATE_ROLLBACK_COMPLETE}"

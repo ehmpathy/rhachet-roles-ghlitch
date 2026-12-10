@@ -1,0 +1,19 @@
+{
+  "key": "1b21884f7d22e76a",
+  "kind": "create",
+  "repo": {
+    "owner": "ehmpathy",
+    "name": "rhachet-roles-ghlitch"
+  },
+  "exid": null,
+  "title": "chore(deployer): deployer belays open with a qualified error class",
+  "description": "# 🌙 dream: deployer belays open with a qualified error class\n\nkind: chore · owner: ehmpathy/rhachet-roles-ghlitch (deployer skills) · caught 2026-12-09\n\n## .the cue that fired\n\nself review `role-standards-adherance` on route `fix-deployer-verbs-for-consumer-repos`: `rule.require.qualified-error-headers` (mechanic) says every human-read error opens with `✋ ConstraintError:` or `💥 MalfunctionError:`. a grep of `src/domain.roles/deployer/skills/*.sh` found exactly three such headers, all in `provision.terraform.sh`'s new pin belay. every other deployer belay opens with the mascot (`🐈 belay that...` / `🐈 wet paws...`) and an artifact header (`⛵ deploy`), the shape `rule.require.consistent-skill-contracts` keeps across ghlitch skills.\n\n## .the gap, precisely\n\ntwo shapes for one act across the deployer. the mascot + artifact shape names WHO speaks; the qualified header names WHO FIXES (caller vs system). neither names both. a crew reads `🐈 belay that...` and must infer from the exit code whether the fault is theirs.\n\n## .the shape of the fix\n\nkeep the mascot line (voice), and make the line after it the qualified header in place of the bare artifact header — or the artifact header's first item — e.g.\n\n```\n🐈 belay that...\n\n⛵ deploy\n   ├─ ✋ ConstraintError: package.json declares no prep deploy command\n   ...\n```\n\nsettle the exact placement once in `rule.require.consistent-skill-contracts`, then sweep every deployer, observer, and operator belay with its snapshots in one pr.\n\nthe same sweep owes these render blemishes, which a peer review of 5.3.verification (i004 r011) named:\n- one fix key: `fix:` / `hint:` / `must be:` / terraform's ambiguous-dir hint all name the fix; settle one\n- the gate render (`provision.uses`) closes `blocked at the gate`, then repeats it in the belay; the belay carries no class and no fix, and the grant command sits six levels deep. lift the grant command to the belay's `fix:`\n- `provision.database` halts on absent credentials after the tunnel and capacity branches print `database ready`; move the credential read ahead of the tunnel, as deploy and terraform do\n- the gate render draws `ask your human to grant:` over a command set off by spaces, not as a child branch (`rule.forbid.treestruct-indented-text-as-children`)\n- the probe tree closes on `blocked: <cause>` and the `✋` header beneath restates it; let the tree end on the last step done\n- the terraform render labels a basename `dir: prep` beside a full root path; label it `root:` or print the path\n- `--gate for-ehmpath` names an org while its peer value `for-cicd` names a context (`rule.prefer.symmetric-term-pairs`); and `--which livedb` is required with one valid value\n- `aws.cloudformation.status` renders `--stack` flat and `--env prep` one branch per stack; and a name with several removed stacks names the id it read but not how many it chose among. render one depth, and say `the latest of N removed`\n\nfulcrum: `.behavior/v2026_12_02.fix-deployer-verbs-for-consumer-repos/.fulcrums/inventory.of=fulcrums.case=F23-ghlitch-render-convention-sweep-rides-its-own-wish.md`.\n\n## .why it is not done in this round\n\na sweep of every ghlitch belay is a contract change across three roles and dozens of snapshots; no gap of this route asks for it, and a mid-route sweep would bury the five fixes under unrelated diff (`rule.prefer.scouts-honor`: large → follow-up).",
+  "status": null,
+  "via": "gh.issues",
+  "auth": "as-human",
+  "idem": "findsert",
+  "heldSeq": 9,
+  "recordStatus": "DELIVERED",
+  "reason": null,
+  "deliveredExid": "267"
+}

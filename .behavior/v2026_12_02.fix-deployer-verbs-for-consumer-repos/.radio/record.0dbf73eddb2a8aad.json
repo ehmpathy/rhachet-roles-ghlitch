@@ -1,0 +1,19 @@
+{
+  "key": "0dbf73eddb2a8aad",
+  "kind": "create",
+  "repo": {
+    "owner": "ehmpathy",
+    "name": "rhachet-roles-ghlitch"
+  },
+  "exid": null,
+  "title": "chore(deployer): cloudformation status names the root-cause event first, and dates a removed stack",
+  "description": "# 🌙 dream: cloudformation status names the root-cause event first, and dates a removed stack\n\n- kind: chore\n- owner: ghlitch/deployer\n- caught: 2026-12-09\n\n## .the cue that fired\n\npeer review i004 (enroll-impl-behavior-intent, F2 + F3).\n\n## .the gap, precisely\n\n- events render newest first. a real failed create holds many `Resource creation cancelled` events, and the one `CREATE_FAILED` that caused them sits last. every snapshot holds one failed event, so the burial is untested\n- `--env prep` renders a removed `-dev` beside a live `-prep` (F08). the `removed:` line names the stack id, not when it was removed, so a months-old failure reads as a peer of today's stack\n\n## .the shape of the fix\n\n- mark the oldest failed event as the cause (or list it first), and snap a multi-event stack with cancellations above the cause\n- add the deletion time to the `removed:` line (`DeletionTime` from list-stacks)\n\n## .why it is not done in this round\n\nboth change the status render contract, which the wish did not ask to reshape; F08 already reserves the removed-beside-live render for the council.",
+  "status": null,
+  "via": "gh.issues",
+  "auth": "as-human",
+  "idem": "findsert",
+  "heldSeq": 7,
+  "recordStatus": "DELIVERED",
+  "reason": null,
+  "deliveredExid": "265"
+}

@@ -10,10 +10,10 @@
   "description": "## .what\n\ndeclastruct-aws@1.13.1 (latest) ships import cycles into every consumer. seen via dpdm with an exclude list that matches no path, in ehmpathy/rhachet-roles-ghlitch:\n\n- `dist/contract/sdks/index.js` <-> `dist/domain.operations/provider/getDeclastructAwsProvider.js` (own)\n- pins `helpful-errors@1.5.3`, whose `HelpfulError.js` <-> `withHelpfulError.js` cycle is gone in 1.7.x\n- pins `@aws-sdk/*@3.943.0`: `STSClient.js` <-> `auth/httpAuthSchemeProvider.js`; and `@aws-crypto/crc32(c)` index <-> impl\n\n## .why\n\nconsumers must list `declastruct-aws`, `helpful-errors`, `aws-sdk`, `aws-crypto` in `.dpdmrc.yaml` excludes to pass `test:lint:cycles`. that list then hides any new cycle in those packages too.\n\n## .ask\n\n1. break the `sdks/index` <-> `getDeclastructAwsProvider` cycle (inject the sdk map, or move the shared piece to a leaf module)\n2. bump `helpful-errors` to >=1.7.5\n3. bump `@aws-sdk/*` if a newer release drops the STS cycle\n\n## .repro\n\nin a repo that imports declastruct-aws:\n\n```sh\nnpx dpdm --no-warning --no-tree --transform --exit-code circular:1 --exclude '^$' 'src/**/!(*.test).ts'\n```",
   "status": null,
   "via": "gh.issues",
-  "auth": null,
+  "auth": "as-human",
   "idem": "findsert",
   "heldSeq": 1,
-  "recordStatus": "QUEUED",
-  "reason": "radio.uses:blocked — default",
-  "deliveredExid": null
+  "recordStatus": "DELIVERED",
+  "reason": null,
+  "deliveredExid": "156"
 }

@@ -25,10 +25,14 @@
 set -euo pipefail
 
 # help
-if [[ "${1:-}" == "help" || "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then
+# one help render, read both as $1 and in the loop (rhx prepends --skill/--repo/--role)
+show_help() {
   echo "🐈 heres the deal..."
   echo ""
   echo "⛵ aws.cloudformation.rollback"
+  echo ""
+  echo "continue the rollback of a stack stuck in UPDATE_ROLLBACK_FAILED (it changes the stack;"
+  echo "it does not undo a deploy that succeeded)"
   echo ""
   echo "usage:"
   echo "  rhx aws.cloudformation.rollback --env <env>"
@@ -37,7 +41,14 @@ if [[ "${1:-}" == "help" || "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then
   echo "options:"
   echo "  --env    environment: prep or prod"
   echo "  --stack  explicit stack name (overrides --env)"
+  echo ""
+  echo "example:"
+  echo "  rhx aws.cloudformation.rollback --env prep"
   exit 0
+}
+
+if [[ "${1:-}" == "help" || "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then
+  show_help
 fi
 
 # clear extant AWS_PROFILE to avoid interference
@@ -89,18 +100,7 @@ while [[ $# -gt 0 ]]; do
       shift
       ;;
     help|--help|-h)
-      echo "🐈 heres the deal..."
-      echo ""
-      echo "⛵ aws.cloudformation.rollback"
-      echo ""
-      echo "usage:"
-      echo "  rhx aws.cloudformation.rollback --env <env>"
-      echo "  rhx aws.cloudformation.rollback --stack <name>"
-      echo ""
-      echo "options:"
-      echo "  --env    environment: prep or prod"
-      echo "  --stack  explicit stack name (overrides --env)"
-      exit 0
+      show_help
       ;;
     *)
       echo "🐈 belay that..."
@@ -146,7 +146,8 @@ else
   echo "🐈 belay that..."
   echo ""
   echo "⛵ aws.cloudformation.rollback"
-  echo "   └─ --env or --stack is required"
+  echo "   ├─ absent required arg: --env or --stack"
+  echo "   └─ must be: --env prep|prod, or --stack <name>"
   exit 2
 fi
 

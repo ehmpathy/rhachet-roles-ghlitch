@@ -4,9 +4,18 @@ import { genTempDir, given, then, useBeforeAll, when } from 'test-fns';
 import { asEnvHermetic } from '@src/domain.roles/.test/runRoleSkill';
 
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  copyFileSync,
+  mkdirSync,
+  realpathSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { maskRunnerBanner } from './.test/maskRunnerBanner';
+
+// the role-wide stub executables; this suite takes only `rhx` and `aws` of them
+const STUB_BIN_SOURCE = join(__dirname, '..', '..', '.test', 'stub.bin');
 
 /**
  * .what = connectivity + stdout-forwarding proof for provision.database
@@ -75,15 +84,25 @@ const ensureTestdb = (): void => {
 const runProvisionDatabase = (input: {
   args: string;
   cwd: string;
+  via?: { keyrack: { stubBin: string } };
 }): { stdout: string; stderr: string; exitCode: number } => {
   const skillPath = `${__dirname}/provision.database.sh`;
   // see ensureTestdb above — the rc must not load into either bash level
   // (rule.require.hermetic-tests).
-  const env: Record<string, string | undefined> = {
-    ...asEnvHermetic(),
-    AWS_ACCESS_KEY_ID: 'test-skip-keyrack',
-    AWS_SECRET_ACCESS_KEY: 'test-skip-keyrack',
-  };
+  const envHermetic = asEnvHermetic();
+  // the keyrack path: no static key, so the skill reads its profile via `rhx keyrack`; the
+  // stub dir goes first on PATH so that read, and the export after it, hit the stubs
+  const env: Record<string, string | undefined> = input.via
+    ? {
+        ...envHermetic,
+        PATH: `${input.via.keyrack.stubBin}:${envHermetic.PATH}`,
+        STUB_AWS_EXPORT_FAILS: '1',
+      }
+    : {
+        ...envHermetic,
+        AWS_ACCESS_KEY_ID: 'test-skip-keyrack',
+        AWS_SECRET_ACCESS_KEY: 'test-skip-keyrack',
+      };
 
   const result = spawnSync(
     'bash',
@@ -464,6 +483,58 @@ describe('provision.database (connectivity + stdout forwarding)', () => {
         expect(scene.result.stdout).toContain(
           '      │  Everything is up to date',
         );
+      });
+    });
+  });
+
+  given('[case5] no static key, and the keyrack session lapsed', () => {
+    // a localhost tunnel target needs no aws access, so use.rds.capacity and the real
+    // testdb pass the run through to the schema step's own credential read. only `rhx`
+    // and `aws` are stubbed; all else (npx, pg_isready) is the real host tool
+    const lapsed = useBeforeAll(async () => {
+      const dir = setupRepo({
+        slug: 'provision-db-lapsed',
+        token: 'lapsed-run-has-no-token',
+      });
+      // copied + chmod'd, never symlinked, so the exec bit lands on the temp copy and the
+      // checked-out stubs stay untouched (the same reason genStubBinPath copies)
+      const stubBin = join(dir, '.stub.bin');
+      mkdirSync(stubBin, { recursive: true });
+      for (const name of ['rhx', 'aws']) {
+        copyFileSync(join(STUB_BIN_SOURCE, name), join(stubBin, name));
+        chmodSync(join(stubBin, name), 0o755);
+      }
+      const result = runProvisionDatabase({
+        args: '--which livedb --env prep --mode plan',
+        cwd: dir,
+        via: { keyrack: { stubBin } },
+      });
+      return { result, stdoutMasked: scene.mask(result.stdout) };
+    });
+
+    when('[t0] provision.database --mode plan reads its credentials', () => {
+      then('it halts (exit 1) and names the keyrack unlock as the fix', () => {
+        expect(lapsed.result.exitCode).toBe(1);
+        expect(lapsed.result.stdout).toContain(
+          '   ├─ absent credentials for env=prep (keyrack AWS_PROFILE, or its export)',
+        );
+        expect(lapsed.result.stdout).toContain(
+          '   └─ hint: rhx keyrack unlock --owner ehmpath --env prep\n',
+        );
+      });
+
+      then(
+        'the open tree closes before the mascot, and no schema step runs',
+        () => {
+          expect(lapsed.result.stdout).toContain(
+            '   └─ halted: absent credentials\n\n🐈 wet paws...',
+          );
+          expect(lapsed.result.stdout).not.toContain('mode-under-test:');
+        },
+      );
+
+      then('the render matches snapshot (visual vibecheck)', () => {
+        expect(lapsed.stdoutMasked).toMatchSnapshot();
       });
     });
   });

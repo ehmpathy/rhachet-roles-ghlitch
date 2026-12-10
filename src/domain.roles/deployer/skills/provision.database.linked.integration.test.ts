@@ -3,7 +3,6 @@ import { genTempDir, given, then, useBeforeAll, when } from 'test-fns';
 import { asEnvHermetic } from '@src/domain.roles/.test/runRoleSkill';
 
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 
 /**
@@ -17,25 +16,27 @@ import { join } from 'node:path';
  *         line runs before arg parse under `set -e`, so a lost fallback fails even `--help`
  */
 
-const ROLES_DIR: string = join(__dirname, '..', '..');
-
 describe('provision.database (run through a consumer role link)', () => {
   given(
     '[case1] a consumer .agent tree whose role dirs link into the package',
     () => {
       const scene = useBeforeAll(async () => {
-        const dir = genTempDir({ slug: 'provision-database-linked' });
+        // the two role links, as a consumer's install lays them: each `skills` dir is a
+        // link into the package
+        const dir = genTempDir({
+          slug: 'provision-database-linked',
+          symlink: [
+            {
+              at: '.agent/repo=ghlitch/role=deployer/skills',
+              to: 'src/domain.roles/deployer/skills',
+            },
+            {
+              at: '.agent/repo=ghlitch/role=operator/skills',
+              to: 'src/domain.roles/operator/skills',
+            },
+          ],
+        });
         const repoDir = join(dir, '.agent', 'repo=ghlitch');
-        mkdirSync(join(repoDir, 'role=deployer'), { recursive: true });
-        mkdirSync(join(repoDir, 'role=operator'), { recursive: true });
-        symlinkSync(
-          join(ROLES_DIR, 'deployer', 'skills'),
-          join(repoDir, 'role=deployer', 'skills'),
-        );
-        symlinkSync(
-          join(ROLES_DIR, 'operator', 'skills'),
-          join(repoDir, 'role=operator', 'skills'),
-        );
         const result = spawnSync(
           'bash',
           [

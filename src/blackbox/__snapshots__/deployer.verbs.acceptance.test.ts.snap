@@ -1,5 +1,220 @@
 // Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
 
+exports[`deployer verbs (as a consumer receives them) given: [case1] the ghlitch deployer role is installed into a clean repo when: [t1] help is requested of each verb through rhx then: each help render matches snapshot (visual vibecheck) 1`] = `
+{
+  "database": "
+🪨 run solid skill repo=ghlitch/role=deployer/skill=provision.database
+
+🐈 heres the deal...
+
+⛵ provision.database
+
+plan, apply, or sync the live database schema for one env, via sql-schema-control
+
+usage:
+  rhx provision.database --which livedb --env <env> --mode <mode>
+
+options:
+  --which  database target: livedb (required)
+  --env    environment: prep or prod (required)
+  --mode   operation: plan, apply, or sync (required)
+  --slug   change slug (required for --mode sync; forbidden otherwise)
+  --gate   whose gate clears a PROD write (default: for-ehmpath)
+             for-ehmpath  the quota a human granted the agent (local meter)
+             for-cicd     the github-environment approval (requires CI=true)
+
+example:
+  rhx provision.database --which livedb --env prep --mode plan
+",
+  "declastruct": "
+🪨 run solid skill repo=ghlitch/role=deployer/skill=provision.declastruct
+
+🐈 heres the deal...
+
+⛵ provision.declastruct
+
+provision remote resources (aws, github) from a declastruct wish: plan, then apply
+
+usage:
+  rhx provision.declastruct --wish <path> --env <env> --mode <mode>
+
+options:
+  --wish   path to a declastruct resources.ts (required)
+  --env    environment: test, prep, prod, or camp (required). drives keyrack and
+           is exported as STAGE/ACCESS so a wish file may reuse it; a wish file
+           that sources its own env still wins (the wish file decides)
+  --mode   operation: plan or apply (required)
+  --plan   plan file path (optional; defaults to <wish>.plan.json). plan writes
+           it, apply reads it — declastruct's --wish/--plan backbone
+  --auth   where credentials come from (default: via-keyrack)
+             via-keyrack  unlock keyrack for --env, source it into this process
+             via-ambient  use the session already in this shell; skip keyrack
+  --gate   whose gate clears a PROD write (default: for-ehmpath)
+             for-ehmpath  the quota a human granted the agent (local meter)
+             for-cicd     the github-environment approval (requires CI=true)
+  <extra>  any unconsumed arg forwarded verbatim to declastruct (optional)
+  --       hard stop: -- and every token after it go verbatim to declastruct,
+           so wish-file passthrough flags reach the wish file intact (optional)
+
+example:
+  rhx provision.declastruct --wish ./resources.ts --env camp --mode plan
+",
+  "deploy": "
+🪨 run solid skill repo=ghlitch/role=deployer/skill=deploy
+
+🐈 heres the deal...
+
+⛵ deploy
+
+deploy the repo's service to aws for one env, via the repo's declared deploy command
+
+usage:
+  rhx deploy --env <env>
+
+options:
+  --env    environment: prep or prod
+
+reads, from the repo root:
+  package.json  prep runs deploy:prep, else deploy:dev; prod runs deploy:prod
+  .nvmrc        the build runs on this node: the host's when it fits, else via fnm
+
+example:
+  rhx deploy --env prep
+",
+  "rollback": "
+🪨 run solid skill repo=ghlitch/role=deployer/skill=aws.cloudformation.rollback
+
+🐈 heres the deal...
+
+⛵ aws.cloudformation.rollback
+
+continue the rollback of a stack stuck in UPDATE_ROLLBACK_FAILED (it changes the stack;
+it does not undo a deploy that succeeded)
+
+usage:
+  rhx aws.cloudformation.rollback --env <env>
+  rhx aws.cloudformation.rollback --stack <name>
+
+options:
+  --env    environment: prep or prod
+  --stack  explicit stack name (overrides --env)
+
+example:
+  rhx aws.cloudformation.rollback --env prep
+",
+  "status": "
+🪨 run solid skill repo=ghlitch/role=deployer/skill=aws.cloudformation.status
+
+🐈 heres the deal...
+
+⛵ aws.cloudformation.status
+
+read a stack's status and its failed events, live or removed (read only)
+
+usage:
+  rhx aws.cloudformation.status --env <env>
+  rhx aws.cloudformation.status --stack <name>
+
+options:
+  --env    environment: prep or prod (prep reads each of <service>-prep, <service>-dev it finds)
+  --stack  explicit stack name (overrides --env)
+
+reads, from the repo root:
+  package.json  its name is <service>; --env prod reads <service>-prod
+
+example:
+  rhx aws.cloudformation.status --env prep
+",
+  "terraform": "
+🪨 run solid skill repo=ghlitch/role=deployer/skill=provision.terraform
+
+🐈 heres the deal...
+
+⛵ provision.terraform
+
+run terraform in the env's root, with aws credentials from keyrack
+
+usage:
+  rhx provision.terraform <command> --env <env> [--approve]
+
+options:
+  <command>  the terraform subcommand and its args, passed through (init, plan, apply, ...)
+  --env      environment: test, prep, or prod
+  --approve  auto-approve terraform apply (no prompt)
+
+pin check:
+  the root's required_version must admit the terraform on PATH, judged from the
+  root dir (so a tfenv .terraform-version there counts) before any credential export
+
+examples:
+  rhx provision.terraform init --env prep
+  rhx provision.terraform plan --env prep
+  rhx provision.terraform apply --env prod --approve
+",
+}
+`;
+
+exports[`deployer verbs (as a consumer receives them) given: [case1] the ghlitch deployer role is installed into a clean repo when: [t2] each verb is called without its required args then: each belay render matches snapshot (visual vibecheck) 1`] = `
+{
+  "declastruct": "
+🪨 run solid skill repo=ghlitch/role=deployer/skill=provision.declastruct
+
+🐈 belay that...
+
+⛵ provision.declastruct
+   ├─ absent required arg: --wish
+   └─ hint: rhx provision.declastruct --wish <path> --env <env> --mode plan
+",
+  "deploy": "
+🪨 run solid skill repo=ghlitch/role=deployer/skill=deploy
+
+🐈 belay that...
+
+⛵ deploy
+   ├─ absent required arg: --env
+   └─ must be: prep or prod
+",
+  "rollback": "
+🪨 run solid skill repo=ghlitch/role=deployer/skill=aws.cloudformation.rollback
+
+🐈 belay that...
+
+⛵ aws.cloudformation.rollback
+   ├─ absent required arg: --env or --stack
+   └─ must be: --env prep|prod, or --stack <name>
+",
+  "status": "
+🪨 run solid skill repo=ghlitch/role=deployer/skill=aws.cloudformation.status
+
+🐈 belay that...
+
+⛵ aws.cloudformation.status
+   ├─ absent required arg: --env or --stack
+   └─ must be: --env prep|prod, or --stack <name>
+",
+}
+`;
+
+exports[`deployer verbs (as a consumer receives them) given: [case1] the ghlitch deployer role is installed into a clean repo when: [t3] provision.terraform plans a root whose pin no terraform admits then: the render matches snapshot (visual vibecheck) 1`] = `
+"
+🪨 run solid skill repo=ghlitch/role=deployer/skill=provision.terraform
+
+🐈 chartin course...
+
+⛵ provision.terraform --env prep plan
+   ├─ env: prep
+   ├─ cmd: terraform plan
+   ├─ dir: prep
+   └─ blocked: <host terraform verdict>
+
+🐈 belay that...
+
+✋ ConstraintError: <host terraform verdict>
+   ├─ pin: >= 999.0 (provision/aws/environments/prep/versions.tf)
+   └─ fix: <the fix for the host terraform>
+"
+`;
+
 exports[`deployer verbs (as a consumer receives them) given: [case1] the ghlitch deployer role is installed into a clean repo when: [t4] deploy runs --env prep in a repo that declares no prep command then: the render matches snapshot (visual vibecheck) 1`] = `
 "
 🪨 run solid skill repo=ghlitch/role=deployer/skill=deploy
@@ -14,7 +229,7 @@ exports[`deployer verbs (as a consumer receives them) given: [case1] the ghlitch
 
 ✋ ConstraintError: package.json declares no prep deploy command
    ├─ checked: deploy:prep, deploy:dev
-   └─ fix: add a \`deploy:prep\` command (or \`deploy:dev\` on the prior practice)
+   └─ fix: add a \`deploy:prep\` command (or \`deploy:dev\`, which older repos still declare)
 "
 `;
 
@@ -45,5 +260,25 @@ exports[`deployer verbs (as a consumer receives them) given: [case1] the ghlitch
 
 ⛵ provision.database
    └─ blocked at the gate
+"
+`;
+
+exports[`deployer verbs (as a consumer receives them) given: [case1] the ghlitch deployer role is installed into a clean repo when: [t6] provision.terraform plans a root whose pin the verb cannot read then: the render matches snapshot (visual vibecheck) 1`] = `
+"
+🪨 run solid skill repo=ghlitch/role=deployer/skill=provision.terraform
+
+🐈 chartin course...
+
+⛵ provision.terraform --env prod plan
+   ├─ env: prod
+   ├─ cmd: terraform plan
+   ├─ dir: prod
+   └─ blocked: unreadable terraform pin
+
+🐈 belay that...
+
+✋ ConstraintError: the root declares required_version in a form the pin check cannot read
+   ├─ in: provision/aws/environments/prod/versions.tf
+   └─ fix: write it as a double-quoted literal (required_version = ">= 1.7")
 "
 `;

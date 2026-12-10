@@ -5,6 +5,8 @@ exports[`deploy (contract renders) given: [case1] help is requested when: [t0] h
 
 ⛵ deploy
 
+deploy the repo's service to aws for one env, via the repo's declared deploy command
+
 usage:
   rhx deploy --env <env>
 
@@ -14,6 +16,9 @@ options:
 reads, from the repo root:
   package.json  prep runs deploy:prep, else deploy:dev; prod runs deploy:prod
   .nvmrc        the build runs on this node: the host's when it fits, else via fnm
+
+example:
+  rhx deploy --env prep
 "
 `;
 
@@ -318,6 +323,37 @@ exports[`deploy (contract renders) given: [case7] a repo whose .nvmrc declares v
 "
 `;
 
+exports[`deploy (contract renders) given: [case7] a repo whose .nvmrc declares v22.21.0 when: [t9] the host node drifts and the repo declares deploy:prep then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+⛵ deploy --env prep
+   ├─ env: prep
+   ├─ command: deploy:prep (declared in package.json)
+   ├─ install node v22.21.0 via fnm...
+   │  ├─
+   │  │
+   │  │  fnm: installed node v22.21.0
+   │  │
+   │  └─
+   ├─ node: v22.21.0 (from .nvmrc; host has v22.11.0, run via fnm)
+   ├─ export credentials from: stub-aws-profile
+   ├─ access: prep
+   └─ eyes on target...
+      ├─
+      │
+      │  fnm-exec: node v22.21.0
+      │  serverless: deploy underway
+      │  npm-run: deploy:prep
+      │
+      └─
+
+🐈 smooth sailin!
+
+⛵ deploy --env prep
+   └─ deployed to prep
+"
+`;
+
 exports[`deploy (contract renders) given: [case8] a partial .nvmrc is matched at a segment boundary (F01) when: [t0] .nvmrc is \`22\` and the host is v22.11.0 then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
 "🐈 chartin course...
 
@@ -453,7 +489,7 @@ exports[`deploy (contract renders) given: [case9] deploy --env prep runs the pre
 
 ✋ ConstraintError: package.json declares no prep deploy command
    ├─ checked: deploy:prep, deploy:dev
-   └─ fix: add a \`deploy:prep\` command (or \`deploy:dev\` on the prior practice)
+   └─ fix: add a \`deploy:prep\` command (or \`deploy:dev\`, which older repos still declare)
 "
 `;
 
@@ -573,5 +609,29 @@ exports[`deploy (contract renders) given: [case11] an .nvmrc that holds only whi
 
 ✋ ConstraintError: the repo's .nvmrc declares no node
    └─ fix: write one node version into .nvmrc (e.g. 18.20.4), or delete it to build on the host node
+"
+`;
+
+exports[`deploy (contract renders) given: [case12] the deploy is called from a subdirectory of the repo when: [t0] --env prep is run from src/deep then: the render matches snapshot (repo root masked) 1`] = `
+"🐈 chartin course...
+
+⛵ deploy --env prep
+   ├─ env: prep
+   ├─ command: deploy:dev (declared in package.json)
+   ├─ export credentials from: stub-aws-profile
+   ├─ access: prep
+   └─ eyes on target...
+      ├─
+      │
+      │  serverless: deploy underway
+      │  npm-run: deploy:dev
+      │  npm-cwd: <repo>
+      │
+      └─
+
+🐈 smooth sailin!
+
+⛵ deploy --env prep
+   └─ deployed to prep
 "
 `;

@@ -20,4 +20,11 @@
 | F16-git-stage-del-and-practs-bump-ride-this-branch | the `git.stage.del` repair and the practs bump ride this branch | clean | disputed | 70% |
 | F17-status-exit-grades-the-read-not-the-stack | status exit code grades the read, not the stack | clean | disputed | 85% |
 | F18-acceptance-expansion-waits-on-the-exec-bit | the acceptance expansion waits on the exec bit | clean | resolved, cases landed | 85% |
-| F19-multi-event-status-snapshot-rides-the-root-cause-render | the multi-event status snapshot rides the root-cause-first render | clean | disputed | 75% || F20-redteam-live-push-opt-in-held | the redteam live-push acceptance case stays an opt-in | clean | open, human call | 80% |
+| F19-multi-event-status-snapshot-rides-the-root-cause-render | the multi-event status snapshot rides the root-cause-first render | clean | disputed | 75% |
+| F20-redteam-live-push-opt-in-held | the redteam live-push acceptance case stays an opt-in | clean | open, human call | 80% |
+| F21-real-terraform-pin-check-rides-the-practice-workflow | a real-terraform cross-check of the pin parser waits on declapract's workflow to install terraform | clean | disputed | 80% |
+| F22-event-time-of-day-masked-under-check-timestamps | the status event time of day masks under `check.timestamps`; date and order stay pinned | clean | disputed | 80% |
+| F23-ghlitch-render-convention-sweep-rides-its-own-wish | the repo-wide belay-header and gate-render sweep rides its own wish | clean | disputed | 75% |
+| F24-acceptance-proves-the-dist-layout-integration-proves-the-paths | acceptance proves the dist layout; each positive path is proved in integration | clean | disputed | 70% |
+| F25-status-and-rollback-belay-names-its-fix | the status and rollback env-required belay names its valid values (two l3 lanes demand opposites) | clean | disputed | 85% |
+| F26-render-polish-a-peer-lane-asked-for-rides-this-branch | help `.what` and examples, the `status reason:` label, and two help/belay rewords ride this branch (two l3 lanes demand opposites) | clean | disputed | 85% |

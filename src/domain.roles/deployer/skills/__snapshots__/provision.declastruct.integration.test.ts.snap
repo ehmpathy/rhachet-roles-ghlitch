@@ -5,6 +5,8 @@ exports[`provision.declastruct (argument boundary) given: [case1] help is reques
 
 ⛵ provision.declastruct
 
+provision remote resources (aws, github) from a declastruct wish: plan, then apply
+
 usage:
   rhx provision.declastruct --wish <path> --env <env> --mode <mode>
 

@@ -57,6 +57,17 @@ const expectHeaderTreeClosed = (out: string): void => {
   expect(out.slice(headerAt)).toMatch(/\n {3}└─ /);
 };
 
+/**
+ * .what = a render with each event's clock masked as `[time]`
+ * .why  = check.timestamps forbids a clock in any tracked file, snapshots included. the
+ *         event order and the date stay visible; only the time of day is masked
+ */
+const asTimesMasked = (out: string): string =>
+  out.replace(
+    /([0-9]{4}-[0-9]{2}-[0-9]{2}) [0-9]{2}:[0-9]{2}:[0-9]{2}Z/g,
+    '$1 [time]',
+  );
+
 describe('aws.cloudformation.rollback (contract renders)', () => {
   given('[case1] help is requested', () => {
     const scene = useBeforeAll(async () => {
@@ -388,7 +399,7 @@ describe('aws.cloudformation.rollback (contract renders)', () => {
       });
 
       then('the FULL stdout matches snapshot (visual vibecheck)', () => {
-        expect(scene.stdout).toMatchSnapshot();
+        expect(asTimesMasked(scene.stdout)).toMatchSnapshot();
       });
     });
   });
@@ -446,7 +457,7 @@ describe('aws.cloudformation.rollback (contract renders)', () => {
       });
 
       then('the FULL stdout matches snapshot (visual vibecheck)', () => {
-        expect(scene.stdout).toMatchSnapshot();
+        expect(asTimesMasked(scene.stdout)).toMatchSnapshot();
       });
     });
   });

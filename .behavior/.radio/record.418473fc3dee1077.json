@@ -10,10 +10,10 @@
   "description": "## .what\n\nrhachet@1.54.0 (latest) ships import cycles into every consumer. seen via dpdm with an exclude list that matches no path, in ehmpathy/rhachet-roles-ghlitch:\n\n- `dist/domain.operations/weave/enweaveOneStitcher.js` <-> `enweaveOneChoice.js`\n- `enweaveOneStitcher.js` <-> `enweaveOneCycle.js`\n- `enweaveOneStitcher.js` <-> `enweaveOneFanout.js`\n- `enweaveOneStitcher.js` <-> `enweaveOneRoute.js`\n\n## .why\n\nevery consumer must list `rhachet` in `.dpdmrc.yaml` excludes to pass `test:lint:cycles`. that list then hides any new cycle in rhachet too.\n\n## .ask\n\nbreak the dispatcher cycle: `enweaveOneStitcher` dispatches to each `enweaveOne*` variant, and each variant recurses back through it. inject the dispatcher into the variants (e.g. a `context.enweaveOneStitcher` arg), or move the dispatch table to a leaf module the variants do not import.\n\n## .repro\n\nin a repo that imports rhachet:\n\n```sh\nnpx dpdm --no-warning --no-tree --transform --exit-code circular:1 --exclude '^$' 'src/**/!(*.test).ts'\n```",
   "status": null,
   "via": "gh.issues",
-  "auth": null,
+  "auth": "as-human",
   "idem": "findsert",
   "heldSeq": 2,
-  "recordStatus": "QUEUED",
-  "reason": "radio.uses:blocked — default",
-  "deliveredExid": null
+  "recordStatus": "DELIVERED",
+  "reason": null,
+  "deliveredExid": "930"
 }
