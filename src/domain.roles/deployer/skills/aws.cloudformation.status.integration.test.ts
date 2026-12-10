@@ -6,7 +6,7 @@ import {
   PATH_WITHOUT_RHX,
 } from '@src/domain.roles/.test/runRoleSkill';
 
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { DEPLOYER_FIXTURE, runDeployerSkill } from './.test/runDeployerSkill';
 
@@ -311,6 +311,18 @@ describe('aws.cloudformation.status (contract renders)', () => {
           'absent AWS_PROFILE from keyrack for env=prod',
         );
       });
+
+      // one snapshot per render: the repo's render contract grades each entry as one render
+      then('the -prod stack render matches snapshot (visual vibecheck)', () => {
+        expect(scene.byProdStack.stdout).toMatchSnapshot();
+      });
+
+      then(
+        'the --stack with --env render matches snapshot (visual vibecheck)',
+        () => {
+          expect(scene.byStackWithEnv.stdout).toMatchSnapshot();
+        },
+      );
     });
   });
 
@@ -379,8 +391,8 @@ describe('aws.cloudformation.status (contract renders)', () => {
       // so an explicit empty value fell through to the default and a healthy stack
       // rendered a failure reason. the snapshot showed it; no assertion would have.
       then('an absent stack reason renders as (none)', () => {
-        expect(scene.stdout).toContain('   │  ├─ reason: (none)');
-        expect(scene.stdout).not.toContain('├─ reason: update failed');
+        expect(scene.stdout).toContain('   │  ├─ status reason: (none)');
+        expect(scene.stdout).not.toContain('├─ status reason: update failed');
       });
 
       // a `└─` item hosts its children 3 deeper — no gutter, because no item follows
@@ -482,7 +494,7 @@ describe('aws.cloudformation.status (contract renders)', () => {
 
       // the reason carried by the stack itself, distinct from the per-event reasons.
       then('the stack reason is a tree item', () => {
-        expect(scene.stdout).toContain('   ├─ reason: update failed on');
+        expect(scene.stdout).toContain('   ├─ status reason: update failed on');
       });
     });
   });
@@ -616,6 +628,12 @@ describe('aws.cloudformation.status (contract renders)', () => {
             expect(scene.cascade.stdout).toMatch(
               new RegExp(`${peer} \\(CREATE_FAILED\\)$`, 'm'),
             );
+        });
+
+        then('the render matches snapshot (times masked)', () => {
+          // the snapshot pins today's order too; when the root-cause-first dream lifts the
+          // original to the top, this snapshot is the diff a reviewer reads
+          expect(asTimesMasked(scene.cascade.stdout)).toMatchSnapshot();
         });
       },
     );
@@ -964,7 +982,7 @@ describe('aws.cloudformation.status (contract renders)', () => {
         then('the branch closes, then the root, and the run exits 1', () => {
           expect(scene.exitCode).toBe(1);
           expect(scene.stdout).toContain(
-            '   ├─ stack: svc-test-prep\n   │  └─ halted: aws error\n   └─ halted: at stack svc-test-prep\n',
+            '   ├─ stack: svc-test-prep\n   │  └─ halted: aws error\n   └─ halted: aws error at stack svc-test-prep\n',
           );
           expect(scene.stdout).not.toContain('stack: svc-test-dev');
           expectHeaderTreeClosed({ out: scene.stdout });
@@ -1012,11 +1030,30 @@ describe('aws.cloudformation.status (contract renders)', () => {
     // with the fix, never die raw on jq under set -e
     const scene = useBeforeAll(async () => {
       const absentDir = genTempDir({ slug: 'cfn-status-no-pkg', git: true });
-      const brokenDir = genTempDir({ slug: 'cfn-status-bad-pkg', git: true });
-      writeFileSync(join(brokenDir, 'package.json'), '{ "name": ');
+      const brokenDir = genTempDir({
+        slug: 'cfn-status-bad-pkg',
+        git: true,
+        symlink: [
+          {
+            at: 'package.json',
+            to: `${DEPLOYER_FIXTURE}/package.unparseable.json`,
+          },
+        ],
+      });
+      // the belay names the repo root by its real path, new on every run: mask it
+      const asRepoMasked = (input: { out: string; dir: string }): string =>
+        input.out.split(realpathSync(input.dir)).join('<repo>');
+      const absent = runStatus({ args: '--env prep', cwd: absentDir });
+      const broken = runStatus({ args: '--env prep', cwd: brokenDir });
       return {
-        absent: runStatus({ args: '--env prep', cwd: absentDir }),
-        broken: runStatus({ args: '--env prep', cwd: brokenDir }),
+        absent: {
+          ...absent,
+          stdout: asRepoMasked({ out: absent.stdout, dir: absentDir }),
+        },
+        broken: {
+          ...broken,
+          stdout: asRepoMasked({ out: broken.stdout, dir: brokenDir }),
+        },
       };
     });
 
@@ -1030,6 +1067,10 @@ describe('aws.cloudformation.status (contract renders)', () => {
           'fix: run from the service repo whose package.json names the service',
         );
       });
+
+      then('the render matches snapshot', () => {
+        expect(scene.absent.stdout).toMatchSnapshot();
+      });
     });
 
     when('[t1] package.json is not json', () => {
@@ -1038,6 +1079,10 @@ describe('aws.cloudformation.status (contract renders)', () => {
         expect(scene.broken.stdout).toContain(
           'package.json at the repo root is not valid json',
         );
+      });
+
+      then('the render matches snapshot', () => {
+        expect(scene.broken.stdout).toMatchSnapshot();
       });
     });
   });
@@ -1059,6 +1104,10 @@ describe('aws.cloudformation.status (contract renders)', () => {
         expect(scene.exitCode).toBe(2);
         expect(scene.stdout).toContain('not in a git repo');
         expect(scene.stdout).not.toContain('no package.json at the repo root');
+      });
+
+      then('the render matches snapshot', () => {
+        expect(scene.stdout).toMatchSnapshot();
       });
     });
   });

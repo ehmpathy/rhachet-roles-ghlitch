@@ -225,8 +225,8 @@ const TEST_CASES: {
 
 describe('is_terraform_version_admitted', () => {
   given('[case1] each operator, set, and host shape terraform reads', () => {
-    TEST_CASES.map((thisCase) =>
-      when(`[t] ${thisCase.description}`, () => {
+    TEST_CASES.map((thisCase, index) =>
+      when(`[t${index}] ${thisCase.description}`, () => {
         then(
           thisCase.expect.admitted
             ? 'it admits (exit 0)'
@@ -293,9 +293,10 @@ describe('get_one_terraform_pin_verdict', () => {
     },
   ];
 
-  given('[case1] each verdict the skill branches on', () => {
-    VERDICT_CASES.map((thisCase) =>
-      when(`[t] ${thisCase.description}`, () => {
+  // case labels run on across the three operations, so each [caseN] names one given in the file
+  given('[case3] each verdict the skill branches on', () => {
+    VERDICT_CASES.map((thisCase, index) =>
+      when(`[t${index}] ${thisCase.description}`, () => {
         then(`it reads ${thisCase.expect.verdict}`, () => {
           const result = runOperation({
             operation: 'get_one_terraform_pin_verdict',
@@ -315,7 +316,7 @@ describe('get_one_terraform_pin_verdict', () => {
 });
 
 describe('get_all_terraform_root_constraints', () => {
-  given('[case1] a root whose pin is split across two .tf files', () => {
+  given('[case4] a root whose pin is split across two .tf files', () => {
     when('[t0] the root is read', () => {
       then('it returns every pin, file by file', () => {
         const result = runOperation({
@@ -341,7 +342,7 @@ describe('get_all_terraform_root_constraints', () => {
     });
   });
 
-  given('[case2] a pin declared on one line, beside commented-out pins', () => {
+  given('[case5] a pin declared on one line, beside commented-out pins', () => {
     // `terraform { required_version = "…" }` on one line is valid hcl; a read anchored at
     // the line start would miss it and run the root as if unpinned. a commented line is no pin
     when('[t0] the root is read', () => {

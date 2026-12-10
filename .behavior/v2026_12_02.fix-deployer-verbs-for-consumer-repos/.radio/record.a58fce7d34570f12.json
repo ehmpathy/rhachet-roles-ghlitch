@@ -1,0 +1,19 @@
+{
+  "key": "a58fce7d34570f12",
+  "kind": "create",
+  "repo": {
+    "owner": "ehmpathy",
+    "name": "rhachet-roles-ghlitch"
+  },
+  "exid": null,
+  "title": "chore(deployer): prove a positive journey per verb at acceptance, stub-backed",
+  "description": "# 🌙 dream: deployer verbs prove a positive journey at acceptance, stub-backed\n\nkind: chore · owner: ehmpathy/rhachet-roles-ghlitch (deployer acceptance) · caught 2026-12-09\n\n## .the cue that fired\n\npeer review of 5.3.verification on route `fix-deployer-verbs-for-consumer-repos` (i004 r011 blocker.5): `deployer.verbs.acceptance.test.ts` snaps only help and belay renders, so no positive journey of the five repairs runs through a consumer install.\n\n## .the gap, precisely\n\nacceptance proves each verb reaches its runtime peers from `dist/` (every case runs past the peer source before it belays). a peer read ONLY on the success path, past every belay, would ship broken and stay green: no acceptance case reaches it.\n\n## .the shape of the fix\n\ncopy `src/domain.roles/.test/stub.bin` into the consumer temp repo and prepend it to PATH for each run, as `provision.database` [case5] does. then add one success journey per verb through `npx rhx`:\n- `deploy --env prep` on a repo that declares `deploy:prep` and an `.nvmrc` the stub node matches\n- `aws.cloudformation.status --stack <removed>` against the stub's removed stack\n- `provision.terraform plan --env prep` on a root the stub terraform admits\n- `provision.database --which livedb --env prep --mode plan` against the testdb\n\nsnap each, masked as the integration suites mask.\n\n## .why it is not done in this round\n\neach success path is proved and snapped in its collocated integration suite against the same stubs; the hop acceptance adds (the dist peers) is proved by [t1]–[t6]. the journeys are additive and owe no change to the skills. fulcrum: `.behavior/v2026_12_02.fix-deployer-verbs-for-consumer-repos/.fulcrums/inventory.of=fulcrums.case=F24-acceptance-proves-the-dist-layout-integration-proves-the-paths.md`.",
+  "status": null,
+  "via": "gh.issues",
+  "auth": "as-human",
+  "idem": "findsert",
+  "heldSeq": 5,
+  "recordStatus": "DELIVERED",
+  "reason": null,
+  "deliveredExid": "263"
+}

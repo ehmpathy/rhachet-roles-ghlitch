@@ -63,14 +63,16 @@ show_help() {
   echo ""
   echo "⛵ provision.database"
   echo ""
+  echo "plan, apply, or sync the live database schema for one env, via sql-schema-control"
+  echo ""
   echo "usage:"
   echo "  rhx provision.database --which livedb --env <env> --mode <mode>"
   echo ""
   echo "options:"
   echo "  --which  database target: livedb (required)"
-  echo "  --env    environment: prep or prod (required). narrower than the kin skills'"
-  echo "           test|prep|prod|camp on purpose — a live schema exists only in prep"
-  echo "           and prod, so the other envs name no database to reach"
+  # note: --env is narrower than the kin skills' test|prep|prod|camp on purpose — a live
+  #       schema exists only in prep and prod, so the other envs name no database to reach
+  echo "  --env    environment: prep or prod (required)"
   echo "  --mode   operation: plan, apply, or sync (required)"
   echo "  --slug   change slug (required for --mode sync; forbidden otherwise)"
   echo "  --gate   whose gate clears a PROD write (default: for-ehmpath)"
@@ -381,11 +383,23 @@ run_sub_bucket "   │  " "$SKILL_DIR/use.rds.capacity.sh" --env "$ENV" || exit 
 # AWS_ACCESS_KEY_ID (the same signal use.vpc.tunnel uses), so every mode skips
 # keyrack in CI regardless of --auth.
 if [[ -z "${AWS_ACCESS_KEY_ID:-}" ]]; then
-  AWS_PROFILE=$(rhx keyrack get --owner ehmpath --env "$ENV" --key AWS_PROFILE --value)
-  # captured first: an `eval` of a failed substitution returns 0, so a lapsed session would
-  # run on with no credentials; the capture halts here under set -e, the aws error visible
-  AWS_CREDS="$(aws configure export-credentials --profile "$AWS_PROFILE" --format env)"
-  eval "$AWS_CREDS"
+  # each belay CLOSES the ⛵ tree first (`└─ halted:`), then states its own verdict, the
+  # same shape as the kin verbs: a bare halt under set -e would leave the tree half-drawn.
+  # the export is captured, never `eval "$(...)"`: an eval of a failed substitution
+  # returns 0, so a lapsed session would run on with no credentials.
+  AWS_PROFILE=$(rhx keyrack get --owner ehmpath --env "$ENV" --key AWS_PROFILE --value || echo "")
+  if [[ -z "$AWS_PROFILE" ]] \
+    || ! AWS_CREDS="$(aws configure export-credentials --profile "$AWS_PROFILE" --format env)" \
+    || ! eval "$AWS_CREDS"; then
+    echo "   └─ halted: absent credentials"
+    echo ""
+    echo "🐈 wet paws..."
+    echo ""
+    echo "⛵ provision.database"
+    echo "   ├─ absent credentials for env=$ENV (keyrack AWS_PROFILE, or its export)"
+    echo "   └─ hint: rhx keyrack unlock --owner ehmpath --env $ENV"
+    exit 1
+  fi
   unset AWS_PROFILE AWS_DEFAULT_PROFILE 2>/dev/null || true
 fi
 

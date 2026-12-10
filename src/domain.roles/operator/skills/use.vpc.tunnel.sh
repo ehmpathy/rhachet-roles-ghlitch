@@ -203,8 +203,8 @@ if [[ "$VPC_TUNNEL_HOST" == "localhost" ]]; then
 fi
 
 # ssm target needs aws credentials — source them now, fail loud if absent
-# .note = no failhide here: a non-zero from keyrack/aws halts via set -e with the
-#         real error, so an absent credential never proceeds to an opaque ssm failure.
+# .note = no failhide here: a non-zero from keyrack/aws halts with the tree closed and
+#         the keyrack fix named, so an absent credential never reaches an opaque ssm failure.
 #         skipped when AWS creds are already set (e.g., CI static creds).
 if [[ -z "${AWS_ACCESS_KEY_ID:-}" ]]; then
   # unlock keyrack scoped to this env — never unlock --env all.
@@ -218,11 +218,23 @@ if [[ -z "${AWS_ACCESS_KEY_ID:-}" ]]; then
 
   # export static credentials only — do NOT export AWS_PROFILE
   # AWS SDK prefers AWS_PROFILE over static creds, which causes SSO failures
-  AWS_PROFILE=$(rhx keyrack get --owner ehmpath --env "$ENV" --key AWS_PROFILE --value)
-  # captured first: an `eval` of a failed substitution returns 0, so a lapsed session would
-  # run on with no credentials; the capture halts here under set -e, the aws error visible
-  AWS_CREDS="$(aws configure export-credentials --profile "$AWS_PROFILE" --format env)"
-  eval "$AWS_CREDS"
+  # each belay CLOSES the 🦺 tree first (`└─ halted:`), then states its own verdict: a bare
+  # halt under set -e would leave the tree half-drawn. the export is captured, never
+  # `eval "$(...)"`: an eval of a failed substitution returns 0, so a lapsed session
+  # would run on with no credentials.
+  AWS_PROFILE=$(rhx keyrack get --owner ehmpath --env "$ENV" --key AWS_PROFILE --value || echo "")
+  if [[ -z "$AWS_PROFILE" ]] \
+    || ! AWS_CREDS="$(aws configure export-credentials --profile "$AWS_PROFILE" --format env)" \
+    || ! eval "$AWS_CREDS"; then
+    echo "   └─ halted: absent credentials"
+    echo ""
+    echo "🐈 wet paws..."
+    echo ""
+    echo "🦺 use.vpc.tunnel"
+    echo "   ├─ absent credentials for env=$ENV (keyrack AWS_PROFILE, or its export)"
+    echo "   └─ hint: rhx keyrack unlock --owner ehmpath --env $ENV"
+    exit 1
+  fi
   unset AWS_PROFILE
 fi
 

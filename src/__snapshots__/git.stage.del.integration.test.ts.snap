@@ -29,15 +29,23 @@ exports[`git.stage.del given: [case3] a path staged by mistake, unstaged when: [
 
 exports[`git.stage.del given: [case4] git cannot write the index when: [t0] --untrack runs then: the stderr matches snapshot (visual vibecheck) 1`] = `
 "fatal: <git's own words, which vary by git version>
-💥 MalfunctionError: git rm --cached failed for: kept.txt
-   fix: clear the cause git names above (e.g. a stale .git/index.lock), then retry
+
+🐈 wet paws...
+
+🦺 git.stage.del
+   ├─ fix: clear the cause git names above (e.g. a stale .git/index.lock), then retry
+   └─ halted: 💥 MalfunctionError: git rm --cached failed for: kept.txt
 "
 `;
 
 exports[`git.stage.del given: [case4] git cannot write the index when: [t1] the default unstage runs then: the stderr matches snapshot (visual vibecheck) 1`] = `
 "fatal: <git's own words, which vary by git version>
-💥 MalfunctionError: git reset failed for: staged.txt
-   fix: clear the cause git names above (e.g. a stale .git/index.lock), then retry
+
+🐈 wet paws...
+
+🦺 git.stage.del
+   ├─ fix: clear the cause git names above (e.g. a stale .git/index.lock), then retry
+   └─ halted: 💥 MalfunctionError: git reset failed for: staged.txt
 "
 `;
 
@@ -56,19 +64,47 @@ exports[`git.stage.del given: [case5] the call itself is malformed when: [t0] --
 `;
 
 exports[`git.stage.del given: [case5] the call itself is malformed when: [t1] no --path is given then: it is a constraint (exit 2) that names the fix 1`] = `
-"✋ ConstraintError: no --path supplied
-   fix: rhx git.stage.del --path <path>
+"🐈 belay that...
+
+🦺 git.stage.del
+   ├─ fix: rhx git.stage.del --path <path>
+   └─ blocked: ✋ ConstraintError: no --path supplied
 "
 `;
 
 exports[`git.stage.del given: [case5] the call itself is malformed when: [t2] the path sits outside the repo then: it is a constraint (exit 2), and the index is untouched 1`] = `
-"✋ ConstraintError: path outside repo: ../outside.txt
-   fix: name a path inside <repo>
+"🐈 belay that...
+
+🦺 git.stage.del
+   ├─ fix: name a path inside <repo>
+   └─ blocked: ✋ ConstraintError: path outside repo: ../outside.txt
 "
 `;
 
 exports[`git.stage.del given: [case5] the call itself is malformed when: [t3] an unknown arg is given then: it is a constraint (exit 2) that names the help 1`] = `
-"✋ ConstraintError: unknown arg '--all'
-   fix: rhx git.stage.del --help
+"🐈 belay that...
+
+🦺 git.stage.del
+   ├─ fix: rhx git.stage.del --help
+   └─ blocked: ✋ ConstraintError: unknown arg '--all'
+"
+`;
+
+exports[`git.stage.del given: [case5] the call itself is malformed when: [t4] --path is given no value then: it is a constraint (exit 2) in the paved shape 1`] = `
+"🐈 belay that...
+
+🦺 git.stage.del
+   ├─ fix: rhx git.stage.del --path <path>
+   └─ blocked: ✋ ConstraintError: --path needs a value
+"
+`;
+
+exports[`git.stage.del given: [case6] several paths in one call when: [t0] the default unstage runs on two paths then: the stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 gotcha!
+
+🦺 git.stage.del
+   └─ unstaged
+      ├─ staged.txt
+      └─ second.txt
 "
 `;

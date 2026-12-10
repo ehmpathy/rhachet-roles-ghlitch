@@ -10,10 +10,10 @@
   "description": "# 🌙 dream: declapract jest configs must not collect `dist/` test copies\n\n- kind: reseed\n- owner: ehmpathy/declapract-typescript-ehmpathy (practice `tests-node`, maybe `node` for the rsync)\n- caught 2026-11-22\n\n## .the cue that fired\n\nthe 0.50.0 upgrade widened `jest.{unit,integration,acceptance}.config.ts` testMatch from `<rootDir>/src/**` to `**/*.test.ts`. in a rhachet roles repo, `build:complete:dist` rsyncs `**/skills/**/*.ts` (tests included) into `dist/`, so jest ran 22 twin suites; twins raced for the shared `ghlitch-testdb` docker container and went red.\n\n## .the gap, precisely\n\nthe practice ignores `/node_modules/` and `/.agent/`, but not `/dist/`, while another practice of its own copies test files into `dist/`. the two practices contradict each other in any repo that ships skills.\n\nthe same `testPathIgnorePatterns: ['/node_modules/', '/.agent/']` line sits in both `src/practices/tests-node/best-practice/jest.*.config.ts` and `src/practices/tests-expo/best-practice/jest.*.config.ts` (`gh search code ... testPathIgnorePatterns`); fix both.\n\n## .the shape of the fix\n\neither (or both):\n1. `testPathIgnorePatterns: ['/node_modules/', '/.agent/', '/dist/']` + `modulePathIgnorePatterns: ['<rootDir>/.agent/', '<rootDir>/dist/']` in the three jest config templates\n2. `--exclude='**/*.test.ts'` (and `**/__snapshots__/**`) ahead of the `**/skills/**/*.ts` include in `build:complete:dist`, so no test ships in the npm package\n\nclamp: a fixture roles repo with a skill test under `src/.../skills/`, built; assert jest lists only the `src/` path.\n\n## .why it is not done in this round\n\nthe fix lives in another repo; rhachet-roles-ghlitch carries the local edit (fulcrum F1), which the next upgrade reverts until upstream lands.",
   "status": null,
   "via": "gh.issues",
-  "auth": null,
+  "auth": "as-human",
   "idem": "findsert",
   "heldSeq": 4,
-  "recordStatus": "QUEUED",
-  "reason": "radio.uses:blocked — default",
-  "deliveredExid": null
+  "recordStatus": "DELIVERED",
+  "reason": null,
+  "deliveredExid": "1022"
 }

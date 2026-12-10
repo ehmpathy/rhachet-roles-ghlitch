@@ -68,6 +68,8 @@ show_help() {
   echo ""
   echo "⛵ provision.declastruct"
   echo ""
+  echo "provision remote resources (aws, github) from a declastruct wish: plan, then apply"
+  echo ""
   echo "usage:"
   echo "  rhx provision.declastruct --wish <path> --env <env> --mode <mode>"
   echo ""

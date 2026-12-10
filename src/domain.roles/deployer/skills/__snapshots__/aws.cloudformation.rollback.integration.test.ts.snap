@@ -5,6 +5,9 @@ exports[`aws.cloudformation.rollback (contract renders) given: [case1] help is r
 
 ⛵ aws.cloudformation.rollback
 
+continue the rollback of a stack stuck in UPDATE_ROLLBACK_FAILED (it changes the stack;
+it does not undo a deploy that succeeded)
+
 usage:
   rhx aws.cloudformation.rollback --env <env>
   rhx aws.cloudformation.rollback --stack <name>
@@ -12,6 +15,9 @@ usage:
 options:
   --env    environment: prep or prod
   --stack  explicit stack name (overrides --env)
+
+example:
+  rhx aws.cloudformation.rollback --env prep
 "
 `;
 
@@ -19,7 +25,8 @@ exports[`aws.cloudformation.rollback (contract renders) given: [case2] argument 
 "🐈 belay that...
 
 ⛵ aws.cloudformation.rollback
-   └─ --env or --stack is required
+   ├─ absent required arg: --env or --stack
+   └─ must be: --env prep|prod, or --stack <name>
 "
 `;
 
@@ -150,8 +157,8 @@ exports[`aws.cloudformation.rollback (contract renders) given: [case6] the rollb
    ├─ anchors away!
    ├─ rollback continued
    ├─ events
-   ├─ 2026-08-12 05:00:01Z ApiHandlerLambdaFunction UPDATE_ROLLBACK_IN_PROGRESS
-   ├─ 2026-08-12 05:00:02Z svc-test-dev UPDATE_ROLLBACK_COMPLETE
+   ├─ 2026-08-12 [time] ApiHandlerLambdaFunction UPDATE_ROLLBACK_IN_PROGRESS
+   ├─ 2026-08-12 [time] svc-test-dev UPDATE_ROLLBACK_COMPLETE
    └─ UPDATE_ROLLBACK_COMPLETE
 
 🐈 smooth sailin!
@@ -170,8 +177,8 @@ exports[`aws.cloudformation.rollback (contract renders) given: [case7] the stack
    ├─ anchors away!
    ├─ rollback continued
    ├─ events
-   ├─ 2026-08-12 05:00:01Z ApiHandlerLambdaFunction UPDATE_ROLLBACK_IN_PROGRESS
-   ├─ 2026-08-12 05:00:02Z svc-test-dev UPDATE_ROLLBACK_COMPLETE
+   ├─ 2026-08-12 [time] ApiHandlerLambdaFunction UPDATE_ROLLBACK_IN_PROGRESS
+   ├─ 2026-08-12 [time] svc-test-dev UPDATE_ROLLBACK_COMPLETE
    └─ halted: UPDATE_ROLLBACK_FAILED
 
 🐈 wet paws...

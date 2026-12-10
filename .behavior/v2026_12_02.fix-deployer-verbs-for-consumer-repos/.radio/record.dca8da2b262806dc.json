@@ -1,0 +1,19 @@
+{
+  "key": "dca8da2b262806dc",
+  "kind": "create",
+  "repo": {
+    "owner": "ehmpathy",
+    "name": "rhachet-roles-ghlitch"
+  },
+  "exid": null,
+  "title": "chore(deployer): aws.cloudformation.status gets a real-aws suite",
+  "description": "# 🌙 dream: aws.cloudformation.status gets a real-AWS suite\n\nkind: chore · owner: ehmpathy/rhachet-roles-ghlitch (deployer) · caught 2026-12-09\n\n## .the cue that fired\n\nergo-friction-hazards blocker.2 on #260: the status contract (removed stack read by id, list-stacks shape, an uncapped event history) is proved only against the stub `aws` (F12).\n\n## .the gap, precisely\n\nno test reads a real cloudformation stack. the stub asserts the argv the skill sends (no `--max-items`, a by-id describe), never what cloudformation returns.\n\n## .the shape of the fix\n\n- declare two small stacks in `provision/aws.infra/account=demo`: one live, one created to fail and then deleted, so its failed create sits behind its delete events\n- a credential-gated `aws.cloudformation.status.real.integration.test.ts` that runs `--stack` on each and `--env prep` on a `-prep` / `-dev` pair, and asserts the failed-create reason renders\n- fail fast with a ConstraintError and the keyrack unlock hint when credentials are absent\n\n## .why it is not done in this round\n\nit is new infra in the demo account (stacks, teardown, ci credentials), outside the five gaps of the wish; the wisher holds that scope call (F12).",
+  "status": null,
+  "via": "gh.issues",
+  "auth": "as-human",
+  "idem": "findsert",
+  "heldSeq": 10,
+  "recordStatus": "DELIVERED",
+  "reason": null,
+  "deliveredExid": "268"
+}

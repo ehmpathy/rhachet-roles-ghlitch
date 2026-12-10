@@ -687,14 +687,14 @@ exports[`uses (deploy.uses + provision.uses prod gate) given: [case20] provision
 
 ⛵ provision.database
 
+plan, apply, or sync the live database schema for one env, via sql-schema-control
+
 usage:
   rhx provision.database --which livedb --env <env> --mode <mode>
 
 options:
   --which  database target: livedb (required)
-  --env    environment: prep or prod (required). narrower than the kin skills'
-           test|prep|prod|camp on purpose — a live schema exists only in prep
-           and prod, so the other envs name no database to reach
+  --env    environment: prep or prod (required)
   --mode   operation: plan, apply, or sync (required)
   --slug   change slug (required for --mode sync; forbidden otherwise)
   --gate   whose gate clears a PROD write (default: for-ehmpath)

@@ -1,0 +1,19 @@
+{
+  "key": "3966093e82cde406",
+  "kind": "create",
+  "repo": {
+    "owner": "ehmpathy",
+    "name": "rhachet-roles-ghlitch"
+  },
+  "exid": null,
+  "title": "chore(deployer): deployer verbs share their belay, credential, node, and read operations",
+  "description": "# 🌙 dream: deployer verbs share their belay, credential, node, and read operations\n\n- kind: chore\n- owner: ghlitch/deployer\n- caught: 2026-12-09\n\n## .the cue that fired\n\npeer review i004 (enroll-impl-arch-defects, items 5, 6, 7, 8, 9, and the `$AWS_ERR_FILE` note).\n\n## .the gap, precisely\n\n- four near-twin \"close the tree, then belay\" operations (`belay_deploy`, `halt_deploy`, `halt_terraform_read`, `halt_open_tree`) beside inline belays in `provision.terraform.sh`\n- `require_val` and the keyrack → `export-credentials` block repeat across about six deployer skills\n- the `.nvmrc` node choice is inline in `deploy.sh`; `provision.database` and `provision.declastruct` run on the host node\n- `aws.cloudformation.status` bakes render depth into its read, and passes aws stderr through the global `$AWS_ERR_FILE`\n- the terraform pins and their files are read in two passes over the same `.tf` files\n\n## .the shape of the fix\n\n- `deployer/skills/_.belay.sh` and `_.credentials.sh`, sourced the way `operator/skills/_.nest.sh` is\n- `deployer/skills/_.node.sh` with `get_one_node_runner`, used by deploy, provision.database, provision.declastruct\n- status reads return structured views; `render_stack_view` owns depth; one halt site\n- one terraform read that emits `file<TAB>constraint` records\n\n## .why it is not done in this round\n\na cross-skill extraction reshapes six skills the wish did not name, and the second and third consumers are what prove the right seam (wet over dry). the fulcrums F14 and F15 hold the judgment for the council.",
+  "status": null,
+  "via": "gh.issues",
+  "auth": "as-human",
+  "idem": "findsert",
+  "heldSeq": 8,
+  "recordStatus": "DELIVERED",
+  "reason": null,
+  "deliveredExid": "266"
+}

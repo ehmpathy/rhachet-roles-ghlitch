@@ -113,6 +113,15 @@ exports[`invoke.command (contract renders) given: [case6] the credential read fi
 "
 `;
 
+exports[`invoke.command (contract renders) given: [case6] the credential read finds no profile when: [t1] the credential export fails (a lapsed session) then: the render matches snapshot 1`] = `
+"🐈 wet paws...
+
+🦺 invoke.command
+   ├─ absent credentials from profile stub-aws-profile
+   └─ hint: rhx keyrack unlock --owner ehmpath --env prep
+"
+`;
+
 exports[`invoke.command (contract renders) given: [case7] the command is invoked when: [t0] the command succeeds then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
 "🐈 chartin course...
 

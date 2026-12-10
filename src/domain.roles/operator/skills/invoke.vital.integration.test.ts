@@ -303,6 +303,37 @@ describe('invoke.vital (contract renders)', () => {
         );
       });
     });
+
+    // the profile reads, and then its export fails, as a lapsed aws session does
+    const lapsed = useBeforeAll(async () => {
+      const dir = setupRepo({
+        slug: 'invoke-vital-lapsed',
+        vitals: [{ name: 'checkCoverage', body: CHILD_ECHO }],
+      });
+      return runInvoke(
+        { args: '--name checkCoverage --env prep', cwd: dir },
+        {
+          env: {
+            ...genInvokeReachEnv({ cwd: dir }),
+            STUB_AWS_EXPORT_FAILS: '1',
+          },
+        },
+      );
+    });
+
+    when('[t1] the credential export fails (a lapsed session)', () => {
+      then('it is a malfunction (exit 1) that names the keyrack fix', () => {
+        expect(lapsed.exitCode).toEqual(1);
+        expect(lapsed.stdout).toContain('absent credentials');
+        expect(lapsed.stdout).toContain(
+          'hint: rhx keyrack unlock --owner ehmpath --env prep\n',
+        );
+      });
+
+      then('the render matches snapshot', () => {
+        expect(lapsed.stdout).toMatchSnapshot();
+      });
+    });
   });
 
   given('[case7] the vital is invoked', () => {

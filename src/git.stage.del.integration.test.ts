@@ -70,12 +70,15 @@ const asStderrMasked = (input: { stderr: string; dir: string }): string => {
     .join('<repo>')
     .split('\n');
   const fatalAt = lines.findIndex((line) => line.startsWith('fatal:'));
-  const headerAt = lines.findIndex((line) => line.startsWith('💥 '));
+  // the skill's own block opens on its mascot line; all above it, from `fatal:`, is git's
+  const headerAt = lines.findIndex((line) => line.startsWith('🐈 '));
   if (fatalAt === -1 || headerAt <= fatalAt) return lines.join('\n');
+  // the skill seams its block off from git's words with a blank line; keep that seam
+  const seamAt = lines[headerAt - 1] === '' ? headerAt - 1 : headerAt;
   return [
     ...lines.slice(0, fatalAt),
     "fatal: <git's own words, which vary by git version>",
-    ...lines.slice(headerAt),
+    ...lines.slice(seamAt),
   ].join('\n');
 };
 
@@ -190,6 +193,41 @@ describe('git.stage.del', () => {
     });
   });
 
+  given('[case6] several paths in one call', () => {
+    // each path renders as a leaf of the verdict branch; all but the last take `├─`
+    const scene = useBeforeAll(async () => {
+      const dir = setupRepo({ slug: 'stage-del-multi' });
+      writeFileSync(join(dir, 'second.txt'), 'second\n');
+      runGit({ args: ['add', 'second.txt'], cwd: dir });
+      return {
+        dir,
+        result: runStageDel({
+          args: ['--path', 'staged.txt', '--path', 'second.txt'],
+          cwd: dir,
+        }),
+        status: runGit({ args: ['status', '--porcelain'], cwd: dir }),
+      };
+    });
+
+    when('[t0] the default unstage runs on two paths', () => {
+      then('it exits 0 and both paths leave the index', () => {
+        expect(scene.result.exitCode).toBe(0);
+        expect(scene.status).toContain('?? staged.txt');
+        expect(scene.status).toContain('?? second.txt');
+      });
+
+      then('the first path is a `├─` leaf and the last closes the tree', () => {
+        expect(scene.result.stdout).toContain(
+          '      ├─ staged.txt\n      └─ second.txt\n',
+        );
+      });
+
+      then('the stdout matches snapshot (visual vibecheck)', () => {
+        expect(scene.result.stdout).toMatchSnapshot();
+      });
+    });
+  });
+
   given('[case4] git cannot write the index', () => {
     // a held index.lock is the shape another git process leaves: `git rm --cached` must
     // write the index, so it fails, and the skill must say so loud with exit 1
@@ -218,7 +256,7 @@ describe('git.stage.del', () => {
         expect(scene.unstage.stderr).toContain(
           '💥 MalfunctionError: git reset failed for: staged.txt',
         );
-        expect(scene.unstage.stderr).toContain('   fix: clear the cause');
+        expect(scene.unstage.stderr).toContain('   ├─ fix: clear the cause');
         expect(scene.unstage.stdout).toEqual('');
       });
 
@@ -240,6 +278,16 @@ describe('git.stage.del', () => {
         );
         expect(scene.result.stdout).toEqual('');
       });
+
+      then(
+        'the skill block is a seam, a mascot, its header, the fix, then the verdict',
+        () => {
+          // the blank seam sets the block off from git's own `fatal:` words above it
+          expect(scene.result.stderr).toMatch(
+            /\n\n🐈 wet paws\.\.\.\n\n🦺 git\.stage\.del\n {3}├─ fix: .+\n {3}└─ halted: 💥 MalfunctionError: git rm --cached failed for: kept\.txt\n/,
+          );
+        },
+      );
 
       then('the stderr matches snapshot (visual vibecheck)', () => {
         expect(
@@ -264,7 +312,18 @@ describe('git.stage.del', () => {
           args: ['--path', 'kept.txt', '--all'],
           cwd: dir,
         }),
+        bare: runStageDel({ args: ['--path'], cwd: dir }),
       };
+    });
+
+    when('[t4] --path is given no value', () => {
+      then('it is a constraint (exit 2) in the paved shape', () => {
+        expect(scene.bare.exitCode).toBe(2);
+        expect(scene.bare.stderr).toContain(
+          '   └─ blocked: ✋ ConstraintError: --path needs a value',
+        );
+        expect(scene.bare.stderr).toMatchSnapshot();
+      });
     });
 
     when('[t0] --help is asked', () => {

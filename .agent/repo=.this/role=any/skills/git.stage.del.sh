@@ -34,24 +34,56 @@ show_help() {
   echo "      └─ either way, the worktree file stays"
 }
 
+# .what = emit one error, in the shape every peer skill uses, then exit
+# .why  = a mascot phase answered by the artifact header, the fix as a branch, and the
+#         qualified verdict as the tree's close; a constraint (caller fixes) exits 2, a
+#         malfunction (git fails) exits 1
+emit_error_and_exit() {
+  local kind="$1" message="$2" fix="$3"
+  if [[ "$kind" == "constraint" ]]; then
+    {
+      echo "🐈 belay that..."
+      echo ""
+      echo "🦺 git.stage.del"
+      echo "   ├─ fix: $fix"
+      echo "   └─ blocked: ✋ ConstraintError: $message"
+    } >&2
+    exit 2
+  fi
+  # a malfunction follows git's own words on this same stream, so a blank line seams the
+  # mascot phase off from them; a constraint fires before git runs, and needs none
+  {
+    echo ""
+    echo "🐈 wet paws..."
+    echo ""
+    echo "🦺 git.stage.del"
+    echo "   ├─ fix: $fix"
+    echo "   └─ halted: 💥 MalfunctionError: $message"
+  } >&2
+  exit 1
+}
+
 # parse named args
 PATHS=()
 UNTRACK="false"
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --path) PATHS+=("${2:?--path needs a value}"); shift 2 ;;
+    --path)
+      # a bare `--path` (or one followed by a flag) names no path: belay in the paved shape
+      if [[ -z "${2:-}" || "${2:-}" == --* ]]; then
+        emit_error_and_exit constraint "--path needs a value" "rhx git.stage.del --path <path>"
+      fi
+      PATHS+=("$2"); shift 2 ;;
     --untrack) UNTRACK="true"; shift ;;
     --help|-h|help) show_help; exit 0 ;;
     --skill|--repo|--role) shift 2 ;;
-    *) echo "✋ ConstraintError: unknown arg '$1'" >&2; echo "   fix: rhx git.stage.del --help" >&2; exit 2 ;;
+    *) emit_error_and_exit constraint "unknown arg '$1'" "rhx git.stage.del --help" ;;
   esac
 done
 
 # reject an empty call
 if [[ ${#PATHS[@]} -eq 0 ]]; then
-  echo "✋ ConstraintError: no --path supplied" >&2
-  echo "   fix: rhx git.stage.del --path <path>" >&2
-  exit 2
+  emit_error_and_exit constraint "no --path supplied" "rhx git.stage.del --path <path>"
 fi
 
 # reject a path outside the repo
@@ -59,9 +91,7 @@ REPO_ROOT="$(git rev-parse --show-toplevel)"
 for p in "${PATHS[@]}"; do
   abs="$(realpath -m "$p")"
   if [[ "$abs" != "$REPO_ROOT"* ]]; then
-    echo "✋ ConstraintError: path outside repo: $p" >&2
-    echo "   fix: name a path inside $REPO_ROOT" >&2
-    exit 2
+    emit_error_and_exit constraint "path outside repo: $p" "name a path inside $REPO_ROOT"
   fi
 done
 
@@ -78,9 +108,8 @@ render_paths() {
 # --ignore-unmatch keeps a path never tracked a no-op (idempotent)
 if [[ "$UNTRACK" == "true" ]]; then
   if ! git rm -r -q --cached --ignore-unmatch -- "${PATHS[@]}"; then
-    echo "💥 MalfunctionError: git rm --cached failed for: ${PATHS[*]}" >&2
-    echo "   fix: clear the cause git names above (e.g. a stale .git/index.lock), then retry" >&2
-    exit 1
+    emit_error_and_exit malfunction "git rm --cached failed for: ${PATHS[*]}" \
+      "clear the cause git names above (e.g. a stale .git/index.lock), then retry"
   fi
   echo "🐈 gotcha!"
   echo ""
@@ -92,9 +121,8 @@ fi
 
 # unstage: return the index entries to HEAD
 if ! git reset -q -- "${PATHS[@]}"; then
-  echo "💥 MalfunctionError: git reset failed for: ${PATHS[*]}" >&2
-  echo "   fix: clear the cause git names above (e.g. a stale .git/index.lock), then retry" >&2
-  exit 1
+  emit_error_and_exit malfunction "git reset failed for: ${PATHS[*]}" \
+    "clear the cause git names above (e.g. a stale .git/index.lock), then retry"
 fi
 
 echo "🐈 gotcha!"

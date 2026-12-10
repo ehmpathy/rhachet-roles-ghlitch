@@ -5,10 +5,13 @@ exports[`provision.terraform (contract renders) given: [case1] help is requested
 
 ⛵ provision.terraform
 
+run terraform in the env's root, with aws credentials from keyrack
+
 usage:
   rhx provision.terraform <command> --env <env> [--approve]
 
 options:
+  <command>  the terraform subcommand and its args, passed through (init, plan, apply, ...)
   --env      environment: test, prep, or prod
   --approve  auto-approve terraform apply (no prompt)
 
@@ -521,6 +524,41 @@ exports[`provision.terraform (contract renders) given: [case15] a tfenv host wit
 "
 `;
 
+exports[`provision.terraform (contract renders) given: [case16] a prod belay on a pure read spends no prod use when: [t0] the PATH terraform is not admitted by the pin then: the prod render matches snapshot 1`] = `
+"🐈 chartin course...
+
+⛵ provision.terraform --env prod apply
+   ├─ env: prod
+   ├─ cmd: terraform apply
+   ├─ dir: prod
+   └─ blocked: terraform not admitted by the root's pin
+
+🐈 belay that...
+
+✋ ConstraintError: terraform 1.5.7 on PATH does not admit the root's required_version >= 1.7
+   ├─ pin: >= 1.7 (provision/aws/environments/prod/versions.tf)
+   ├─ found: 1.5.7 (terraform on PATH)
+   └─ fix: put a terraform that admits >= 1.7 on the PATH (tfenv: check for a stale .terraform-version, then tfenv install)
+"
+`;
+
+exports[`provision.terraform (contract renders) given: [case16] a prod belay on a pure read spends no prod use when: [t1] the pin is declared in json then: the prod render matches snapshot 1`] = `
+"🐈 chartin course...
+
+⛵ provision.terraform --env prod apply
+   ├─ env: prod
+   ├─ cmd: terraform apply
+   ├─ dir: prod
+   └─ blocked: json terraform pin
+
+🐈 belay that...
+
+✋ ConstraintError: the root declares required_version in json, which the pin check cannot read
+   ├─ in: provision/aws/environments/prod/versions.tf.json
+   └─ fix: declare required_version in a .tf file (terraform { required_version = "..." })
+"
+`;
+
 exports[`provision.terraform (contract renders) given: [case17] a root that declares required_version in a form the pin read cannot parse when: [t0] plan runs against it then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
 "🐈 chartin course...
 
@@ -535,5 +573,20 @@ exports[`provision.terraform (contract renders) given: [case17] a root that decl
 ✋ ConstraintError: the root declares required_version in a form the pin check cannot read
    ├─ in: provision/aws/environments/prep/versions.tf
    └─ fix: write it as a double-quoted literal (required_version = ">= 1.7")
+"
+`;
+
+exports[`provision.terraform (contract renders) given: [case18] the verb runs outside a git repo when: [t0] plan runs then: the render matches snapshot 1`] = `
+"🐈 chartin course...
+
+⛵ provision.terraform --env prep plan
+   ├─ env: prep
+   ├─ cmd: terraform plan
+   └─ blocked: not in a git repo
+
+🐈 belay that...
+
+✋ ConstraintError: provision.terraform runs from inside a git repo (its error is above)
+   └─ fix: cd into the repo that holds provision/aws/environments, then retry
 "
 `;

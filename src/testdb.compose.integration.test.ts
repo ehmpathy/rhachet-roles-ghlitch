@@ -1,5 +1,6 @@
 import { given, then, when } from 'test-fns';
 
+import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -23,6 +24,26 @@ describe('testdb compose file', () => {
       then('it pins a project name unique to this repo', () => {
         const compose = readFileSync(COMPOSE_PATH, 'utf-8');
         expect(compose).toMatch(/^name: ghlitch-testdb$/m);
+      });
+    });
+
+    when('[t1] compose itself resolves the project', () => {
+      // the text above could be right while compose reads it otherwise (an override file, a
+      // key it ignores); this asks compose which project name it would actually use
+      then('compose resolves the project name ghlitch-testdb', () => {
+        const result = spawnSync(
+          'docker',
+          ['compose', '-f', COMPOSE_PATH, 'config', '--format', 'json'],
+          { env: { ...process.env, COMPOSE_PROJECT_NAME: '' } },
+        );
+        expect({
+          exitCode: result.status,
+          stderr: result.stderr?.toString() ?? '',
+        }).toEqual({ exitCode: 0, stderr: '' });
+        const config = JSON.parse(result.stdout.toString()) as {
+          name?: string;
+        };
+        expect(config.name).toEqual('ghlitch-testdb');
       });
     });
   });

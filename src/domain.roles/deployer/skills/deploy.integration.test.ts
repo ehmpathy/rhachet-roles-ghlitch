@@ -476,6 +476,12 @@ describe('deploy (contract renders)', () => {
         slug: 'deploy-node-broken',
         nvmrc: 'v22.21.0',
       });
+      // the densest critipath: node drift in a repo upgraded to `deploy:prep` (gaps 1 + 5)
+      const driftPrep = setupRepo({
+        slug: 'deploy-node-drift-prep',
+        nvmrc: 'v22.21.0',
+        declares: 'deploy-prep',
+      });
       runDeployerSkill({
         skill: 'deploy.uses.sh',
         args: 'allow --env prod',
@@ -514,7 +520,27 @@ describe('deploy (contract renders)', () => {
           cwd: broken,
           env: { STUB_NODE_VERSION_FAIL: '1' },
         }),
+        driftPrep: runDeployWithStubs({
+          args: '--env prep',
+          cwd: driftPrep,
+          env: hostDrift,
+        }),
       };
+    });
+
+    when('[t9] the host node drifts and the repo declares deploy:prep', () => {
+      then('it exits 0 and runs deploy:prep via fnm at v22.21.0', () => {
+        expect({
+          exitCode: scene.driftPrep.exitCode,
+          stderr: scene.driftPrep.stderr,
+        }).toEqual({ exitCode: 0, stderr: '' });
+        expect(scene.driftPrep.stdout).toContain('fnm-exec: node v22.21.0');
+        expect(scene.driftPrep.stdout).toContain('npm-run: deploy:prep');
+      });
+
+      then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+        expect(scene.driftPrep.stdout).toMatchSnapshot();
+      });
     });
 
     when('[t8] the node on PATH fails to report its version', () => {
@@ -752,7 +778,7 @@ describe('deploy (contract renders)', () => {
             'package.json declares no prep deploy command',
           );
           expect(scene.none.stdout).toContain(
-            'fix: add a `deploy:prep` command (or `deploy:dev` on the prior practice)',
+            'fix: add a `deploy:prep` command (or `deploy:dev`, which older repos still declare)',
           );
           expectHeaderTreeClosed(scene.none.stdout);
         });
@@ -998,6 +1024,12 @@ describe('deploy (contract renders)', () => {
         expect(scene.result.exitCode).toBe(0);
         // the whole line: the subdir path starts with the root path, so a prefix proves naught
         expect(scene.result.stdout).toContain(`npm-cwd: ${scene.root}\n`);
+      });
+
+      then('the render matches snapshot (repo root masked)', () => {
+        expect(
+          scene.result.stdout.split(scene.root).join('<repo>'),
+        ).toMatchSnapshot();
       });
     });
   });

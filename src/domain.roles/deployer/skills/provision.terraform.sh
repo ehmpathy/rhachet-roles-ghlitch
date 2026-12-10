@@ -36,10 +36,13 @@ show_help() {
   echo ""
   echo "⛵ provision.terraform"
   echo ""
+  echo "run terraform in the env's root, with aws credentials from keyrack"
+  echo ""
   echo "usage:"
   echo "  rhx provision.terraform <command> --env <env> [--approve]"
   echo ""
   echo "options:"
+  echo "  <command>  the terraform subcommand and its args, passed through (init, plan, apply, ...)"
   echo "  --env      environment: test, prep, or prod"
   echo "  --approve  auto-approve terraform apply (no prompt)"
   echo ""
@@ -446,8 +449,9 @@ fi
 
 # export credentials from AWS SSO profile
 echo "   ├─ export credentials from: $AWS_PROFILE_NAME"
-CREDS=$(aws configure export-credentials --profile "$AWS_PROFILE_NAME" --format env || echo "")
-if [[ -z "$CREDS" ]]; then
+# captured, then eval'd under the same guard as the kin verbs: an `|| echo ""` would hide
+# the exit code, and an eval of a failed export would run on with no credentials
+if ! AWS_CREDS="$(aws configure export-credentials --profile "$AWS_PROFILE_NAME" --format env)" || ! eval "$AWS_CREDS"; then
   echo "   └─ halted: absent credentials"
   echo ""
   echo "🐈 wet paws..."
@@ -458,7 +462,6 @@ if [[ -z "$CREDS" ]]; then
   exit 1
 fi
 
-eval "$CREDS"
 unset AWS_PROFILE AWS_DEFAULT_PROFILE
 
 # add -auto-approve if --approve was passed

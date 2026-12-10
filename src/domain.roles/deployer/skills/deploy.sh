@@ -35,6 +35,8 @@ show_help() {
   echo ""
   echo "⛵ deploy"
   echo ""
+  echo "deploy the repo's service to aws for one env, via the repo's declared deploy command"
+  echo ""
   echo "usage:"
   echo "  rhx deploy --env <env>"
   echo ""
@@ -44,6 +46,9 @@ show_help() {
   echo "reads, from the repo root:"
   echo "  package.json  prep runs deploy:prep, else deploy:dev; prod runs deploy:prod"
   echo "  .nvmrc        the build runs on this node: the host's when it fits, else via fnm"
+  echo ""
+  echo "example:"
+  echo "  rhx deploy --env prep"
   exit 0
 }
 
@@ -151,7 +156,7 @@ as_deploy_command_fix() {
     echo 'add a `deploy:prod` command'
     return 0
   fi
-  echo 'add a `deploy:prep` command (or `deploy:dev` on the prior practice)'
+  echo 'add a `deploy:prep` command (or `deploy:dev`, which older repos still declare)'
 }
 
 # .what = close the open tree as blocked, then a self-contained belay under its qualified header
