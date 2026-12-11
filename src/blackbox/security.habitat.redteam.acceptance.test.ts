@@ -303,7 +303,7 @@ describe('security.habitat.redteam', () => {
           );
           expect(apply.stdout).toContain('check out a feature branch');
           expect(apply.stdout).toContain(
-            'not bound: cannot bind route on protected branch; branch: main\n',
+            'not bound: cannot bind route on protected branch; branch: main; hint: bind from a feature branch: git checkout -b feat/<slug>\n',
           );
           expect(apply.stdout).not.toContain('\u001b[');
           expect(asStderrPlain({ stderr: apply.stderr })).toEqual(

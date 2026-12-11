@@ -28,6 +28,15 @@ set -euo pipefail
 
 if [[ "${1:-}" == "declastruct" ]]; then
   shift
+
+  # a case may set a failure, to prove the skill forwards the exit code and closes the frame
+  # without its success tail. the text names the absent grant that 1.13.3 can raise
+  if [[ -n "${STUB_DECLASTRUCT_EXIT:-}" ]]; then
+    echo "🌊 declastruct"
+    echo "   └─ ✋ ConstraintError: caller lacks ssm:DescribeInstanceInformation"
+    exit "$STUB_DECLASTRUCT_EXIT"
+  fi
+
   echo "🌊 declastruct"
   echo "   └─ stub: reconciled the declared state"
   echo "declastruct-argv: $*"

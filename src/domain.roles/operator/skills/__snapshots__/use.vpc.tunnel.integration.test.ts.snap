@@ -85,6 +85,8 @@ behavior:
   - derives the tunnel target per-env from repo config
   - localhost target (local testdb) skips the ssm tunnel
   - otherwise opens the ssm tunnel via declastruct
+  - a cold bastion is awaited until its ssm agent reads Online and its session reads connected, up to 300s
+  - every open reads ssm:DescribeInstanceInformation and ssm:GetConnectionStatus; the tunnel role needs both, granted before a release of this role reaches a consumer
 "
 `;
 
@@ -106,6 +108,8 @@ behavior:
   - derives the tunnel target per-env from repo config
   - localhost target (local testdb) skips the ssm tunnel
   - otherwise opens the ssm tunnel via declastruct
+  - a cold bastion is awaited until its ssm agent reads Online and its session reads connected, up to 300s
+  - every open reads ssm:DescribeInstanceInformation and ssm:GetConnectionStatus; the tunnel role needs both, granted before a release of this role reaches a consumer
 "
 `;
 
@@ -170,18 +174,74 @@ exports[`use.vpc.tunnel given: [case10] the ssm path opens the tunnel, and FRAME
    ├─ cluster: ahbodedb-prep
    ├─ host: aws.ssmproxy.ahbodedb.prep
    ├─ port: 15432
-   └─ open the channel...
-      ├─
-      │
-      │  🌊 declastruct
-      │     └─ stub: reconciled the declared state
-      │  declastruct-argv: apply --plan yolo --wish <SKILL_DIR>/use.vpc.tunnel.ts
-      │
-      └─
+   ├─ open the channel...
+   │  ├─
+   │  │
+   │  │  🌊 declastruct
+   │  │     └─ stub: reconciled the declared state
+   │  │  declastruct-argv: apply --plan yolo --wish <SKILL_DIR>/use.vpc.tunnel.ts
+   │  │
+   │  └─
+   └─ channel open
 
 🐈 smooth sailin!
 
 🦺 use.vpc.tunnel --env prep
    └─ tunnel open: aws.ssmproxy.ahbodedb.prep:15432
+"
+`;
+
+exports[`use.vpc.tunnel given: [case11] the ssm path opens the tunnel, and declastruct fails with an absent grant when: [t0] the tunnel is opened then: the stdout matches snapshot (skill dir masked) 1`] = `
+"🐈 chartin course...
+
+🦺 use.vpc.tunnel --env prep
+   ├─ env: prep
+   ├─ unlock the keyrack...
+   │  ├─
+   │  │
+   │  │  🔓 keyrack unlock
+   │  │     └─ stub: opened for the requested env
+   │  │
+   │  └─
+   ├─ account: 123456789012
+   ├─ region: us-east-1
+   ├─ bastion: vpc-main-bastion
+   ├─ cluster: ahbodedb-prep
+   ├─ host: aws.ssmproxy.ahbodedb.prep
+   ├─ port: 15432
+   ├─ open the channel...
+   │  ├─
+   │  │
+   │  │  🌊 declastruct
+   │  │     └─ ✋ ConstraintError: caller lacks ssm:DescribeInstanceInformation
+   │  │
+   │  └─
+   └─ blocked at the channel
+
+🐈 belay that...
+
+🦺 use.vpc.tunnel --env prep
+   └─ blocked at the channel
+"
+`;
+
+exports[`use.vpc.tunnel given: [case12] the ssm path opens the tunnel, and the keyrack unlock fails when: [t0] the tunnel is opened then: the stdout matches snapshot (skill dir masked) 1`] = `
+"🐈 chartin course...
+
+🦺 use.vpc.tunnel --env prep
+   ├─ env: prep
+   ├─ unlock the keyrack...
+   │  ├─
+   │  │
+   │  │  🔓 keyrack unlock
+   │  │     └─ ✋ ConstraintError: the keyrack for this env is locked
+   │  │
+   │  └─
+   └─ blocked at the keyrack
+
+🐈 belay that...
+
+🦺 use.vpc.tunnel --env prep
+   └─ blocked at the keyrack
 "
 `;

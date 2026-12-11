@@ -1,0 +1,41 @@
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+
+exports[`husky check.lockfile given: [case1] under bash, a repo whose last commit changed a lockfile when: [t0] the hook runs then: it reminds the human to install, for each lockfile 1`] = `
+"📦 package-lock.json changed. Run 'npm install' to update your locally installed dependencies.
+📦 pnpm-lock.yaml changed. Run 'pnpm install' to update your locally installed dependencies.
+"
+`;
+
+exports[`husky check.lockfile given: [case1] under sh, a repo whose last commit changed a lockfile when: [t0] the hook runs then: it reminds the human to install, for each lockfile 1`] = `
+"📦 package-lock.json changed. Run 'npm install' to update your locally installed dependencies.
+📦 pnpm-lock.yaml changed. Run 'pnpm install' to update your locally installed dependencies.
+"
+`;
+
+exports[`husky check.lockfile given: [case2] under bash, a repo whose last commit left the lockfile as it was when: [t0] the hook runs then: it prints no reminder 1`] = `""`;
+
+exports[`husky check.lockfile given: [case2] under sh, a repo whose last commit left the lockfile as it was when: [t0] the hook runs then: it prints no reminder 1`] = `""`;
+
+exports[`husky check.lockfile given: [case3] under bash, a fresh clone with no prior HEAD when: [t0] the hook runs then: it reminds the human, with no comparison 1`] = `
+"📦 pnpm-lock.yaml may have changed (no prior HEAD in the reflog to compare). Run 'pnpm install' to update your locally installed dependencies.
+"
+`;
+
+exports[`husky check.lockfile given: [case3] under sh, a fresh clone with no prior HEAD when: [t0] the hook runs then: it reminds the human, with no comparison 1`] = `
+"📦 pnpm-lock.yaml may have changed (no prior HEAD in the reflog to compare). Run 'pnpm install' to update your locally installed dependencies.
+"
+`;
+
+exports[`husky check.lockfile given: [case4] under bash, a repo that git cannot read when: [t0] the hook runs against a git dir that is absent then: it halts as a malfunction, never as a reminder 1`] = `
+"💥 MalfunctionError: check.lockfile could not read the prior HEAD
+   ├─ why: a failed read or scan halts, never reads as a reminder or as "not changed"
+   └─ fix: repair git (its own words print above), then run the hook again
+"
+`;
+
+exports[`husky check.lockfile given: [case4] under sh, a repo that git cannot read when: [t0] the hook runs against a git dir that is absent then: it halts as a malfunction, never as a reminder 1`] = `
+"💥 MalfunctionError: check.lockfile could not read the prior HEAD
+   ├─ why: a failed read or scan halts, never reads as a reminder or as "not changed"
+   └─ fix: repair git (its own words print above), then run the hook again
+"
+`;

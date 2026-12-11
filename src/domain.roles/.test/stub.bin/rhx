@@ -33,6 +33,14 @@ fi
 # frame an empty child`. a stub quieter than the tool it stands in for hides the very
 # property the clamp exists to observe.
 if [[ "${1:-}" == "keyrack" && "${2:-}" == "unlock" ]]; then
+  # a case may set a failure, to prove the composer closes its tree with a verdict and
+  # forwards the exit code when the unlock fails
+  if [[ -n "${STUB_KEYRACK_UNLOCK_EXIT:-}" ]]; then
+    echo "🔓 keyrack unlock"
+    echo "   └─ ✋ ConstraintError: the keyrack for this env is locked"
+    exit "$STUB_KEYRACK_UNLOCK_EXIT"
+  fi
+
   echo "🔓 keyrack unlock"
   echo "   └─ stub: opened for the requested env"
   exit 0

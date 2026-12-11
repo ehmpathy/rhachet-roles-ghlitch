@@ -150,7 +150,7 @@ exports[`security.habitat.redteam given: [case3] an installed habitat on main, w
    │     │  ├─ 3.verify.stone / .guard
    │     │  ├─ 4.repair.stone / .guard
    │     │  └─ 5.promote.stone / .guard
-   │     ├─ cause: ✋ ConstraintError: not bound: cannot bind route on protected branch; branch: main
+   │     ├─ cause: ✋ ConstraintError: not bound: cannot bind route on protected branch; branch: main; hint: bind from a feature branch: git checkout -b feat/<slug>
    │     ├─ fix: clear what route.bind.set names (on a protected branch, check out a feature branch), then rhx route.bind.set --route .behavior/v<date>.guardian-redteam.grain=infil
    │     └─ blocked: ✋ ConstraintError: route scaffolded, but the bind did not take
    │
@@ -242,6 +242,14 @@ exports[`security.habitat.redteam given: [case6] a bound route with a budget of 
 "
 `;
 
+exports[`security.habitat.redteam given: [case7] a bound route with a budget of two cycles when: [t0] 5.promote asks to rewind after cycle 1 then: the real route.stone.set rewinds 2.detect and the cycle record holds the key (exit 0) 1`] = `
+"🐈 smooth sailin!
+
+🧿 security.habitat.redteam rewind-detect --route .behavior/v<date>.guardian-redteam.grain=leak --cycle 1
+   └─ rewound 2.detect after cycle 1 of 2 — carried keys held in .behavior/v<date>.guardian-redteam.grain=leak/.claims/0.cycle.md
+"
+`;
+
 exports[`security.habitat.redteam given: [case8] an installed habitat and a lesson to dispatch when: [t0] the lesson body carries a live-claim marker then: the scan refuses it (exit 2) and names the marker, before any push 1`] = `
 "🐈 belay that...
 
@@ -260,13 +268,5 @@ exports[`security.habitat.redteam given: [case8] an installed habitat and a less
    ├─ fix: pass the lesson's title (--title '<class>: <fix>')
    ├─ hint: rhx security.habitat.redteam help
    └─ blocked: ✋ ConstraintError: absent required arg: --title
-"
-`;
-
-exports[`security.habitat.redteam given: [case7] a bound route with a budget of two cycles when: [t0] 5.promote asks to rewind after cycle 1 then: the real route.stone.set rewinds 2.detect and the cycle record holds the key (exit 0) 1`] = `
-"🐈 smooth sailin!
-
-🧿 security.habitat.redteam rewind-detect --route .behavior/v<date>.guardian-redteam.grain=leak --cycle 1
-   └─ rewound 2.detect after cycle 1 of 2 — carried keys held in .behavior/v<date>.guardian-redteam.grain=leak/.claims/0.cycle.md
 "
 `;

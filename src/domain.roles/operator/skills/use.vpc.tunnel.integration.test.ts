@@ -46,6 +46,8 @@ const runSkill = (input: {
   // takes the keyrack branch and reaches the wrapped tools through the stub bin. absent,
   // the legacy behavior holds: creds set, keyrack skipped, host PATH.
   path?: string;
+  // extra env for the run, e.g. a stub knob that makes the declastruct call fail
+  env?: Record<string, string>;
 }): { stdout: string; stderr: string; exitCode: number } => {
   const skillPath = `${__dirname}/use.vpc.tunnel.sh`;
 
@@ -74,6 +76,7 @@ const runSkill = (input: {
           AWS_ACCESS_KEY_ID: 'test-skip-keyrack',
           AWS_SECRET_ACCESS_KEY: 'test-skip-keyrack',
         }),
+    ...input.env,
   };
 
   try {
@@ -524,27 +527,24 @@ describe('use.vpc.tunnel', () => {
         });
 
         then('the declastruct child sits BEHIND the bucket gutter', () => {
-          // 6 spaces here, because `└─ open the channel...` IS the tree's close.
-          expect(stubbed.stdout).toContain('      │  declastruct-argv:');
+          // `   │  `, like the keyrack child: `├─ open the channel...` leaves the tree open
+          // for `└─ channel open`, which closes it on success.
+          expect(stubbed.stdout).toContain('   │  │  declastruct-argv:');
           expect(stubbed.stdout).not.toMatch(/^declastruct-argv:/m);
         });
 
-        then(
-          'the two frames sit at DIFFERENT depths (separate buckets)',
-          () => {
-            // equal depths would mean one merged frame, which the one-bucket-per-invocation
-            // rule forbids. the difference also proves the tree stayed open across the
-            // first child and closed on the second.
-            expect(stubbed.stdout).toContain('   ├─ unlock the keyrack...');
-            expect(stubbed.stdout).toContain('   └─ open the channel...');
-          },
-        );
+        then('each child gets its OWN bucket, under its own item', () => {
+          // one bucket per invocation: the two frames never merge, and the tree stays open
+          // across both children and closes on the success item.
+          expect(stubbed.stdout).toContain('   ├─ unlock the keyrack...');
+          expect(stubbed.stdout).toContain('   ├─ open the channel...');
+          expect(stubbed.stdout).toContain('   └─ channel open');
+        });
 
         then('each frame is drawn, and NEITHER is empty', () => {
           expect(stubbed.stdout).not.toMatch(
             / {3}│ {2}├─\n {3}│ {2}│\n {3}│ {2}│\n {3}│ {2}└─/,
           );
-          expect(stubbed.stdout).not.toMatch(/ {6}├─\n {6}│\n {6}│\n {6}└─/);
         });
 
         then('ONE header is drawn, not one per paragraph', () => {
@@ -569,6 +569,133 @@ describe('use.vpc.tunnel', () => {
           // filename is the part the contract actually asserts.
           expect(
             stubbed.stdout.split(`${__dirname}/`).join('<SKILL_DIR>/'),
+          ).toMatchSnapshot();
+        });
+      });
+    },
+  );
+
+  given(
+    '[case11] the ssm path opens the tunnel, and declastruct fails with an absent grant',
+    () => {
+      // the failure seams ghlitch owns, apart from declastruct's own text: the exit code the
+      // skill forwards, the frame at the right gutter depth, the verdict that closes the
+      // composer's tree at column 0, and the success tail that must not print. this is the
+      // c6 seam (a warm bastion, a role without the ssm reads): declastruct-aws 1.13.3 can
+      // raise this ConstraintError on any open from such a role. the raise itself is the
+      // dependency's, and the stub only stands in for its text.
+      //
+      // .mock = npx declastruct, rhx keyrack, aws (the stub bin, as in [case10])
+      // .why  = no real ssm session, aws account, or keyrack is reachable from a hermetic run
+      // .real = the live wake and the real exit codes are the commander's check on prep (F02, F10)
+      const failed = useBeforeAll(async () => {
+        const dir = genTempDir({
+          slug: 'use-vpc-tunnel-ssm-fail',
+          git: true,
+          symlink: [{ at: 'node_modules', to: 'node_modules' }],
+        });
+        setStubConfig({
+          cwd: dir,
+          bastionExid: 'vpc-main-bastion',
+          clusterName: 'ahbodedb-prep',
+          account: '123456789012',
+          host: 'aws.ssmproxy.ahbodedb.prep',
+          port: '15432',
+        });
+        const nodeDir = dirname(
+          execSync('which node', { encoding: 'utf-8' }).trim(),
+        );
+        return runSkill({
+          args: '--env prep',
+          cwd: dir,
+          path: `${genStubBinPath({ cwd: dir })}:${nodeDir}`,
+          env: { STUB_DECLASTRUCT_EXIT: '2' },
+        });
+      });
+
+      when('[t0] the tunnel is opened', () => {
+        then('it forwards the constraint exit code (2)', () => {
+          expect(failed.exitCode).toBe(2);
+        });
+
+        then('the failure sits BEHIND the bucket gutter', () => {
+          expect(failed.stdout).toContain(
+            '   │  │     └─ ✋ ConstraintError: caller lacks ssm:DescribeInstanceInformation',
+          );
+          expect(failed.stdout).not.toMatch(/^ *└─ ✋ ConstraintError/m);
+        });
+
+        then('the tree closes with a verdict at column 0', () => {
+          expect(failed.stdout).toContain('   └─ blocked at the channel');
+          expect(failed.stdout).toContain('🐈 belay that...');
+          expect(failed.stdout).not.toContain('channel open');
+        });
+
+        then('the success tail is absent', () => {
+          expect(failed.stdout).not.toContain('smooth sailin');
+        });
+
+        then('the stdout matches snapshot (skill dir masked)', () => {
+          expect(
+            failed.stdout.split(`${__dirname}/`).join('<SKILL_DIR>/'),
+          ).toMatchSnapshot();
+        });
+      });
+    },
+  );
+
+  given(
+    '[case12] the ssm path opens the tunnel, and the keyrack unlock fails',
+    () => {
+      // the other child of the composer that can fail. a keyrack that is locked halts the
+      // run before any ssm read, and the tree must close with a verdict, never half drawn.
+      //
+      // .mock = rhx keyrack, aws, npx declastruct (the stub bin, as in [case10])
+      // .why  = no real keyrack or aws account is reachable from a hermetic run
+      // .real = a human unlocks the keyrack once per session (rhx keyrack unlock)
+      const failed = useBeforeAll(async () => {
+        const dir = genTempDir({
+          slug: 'use-vpc-tunnel-keyrack-fail',
+          git: true,
+          symlink: [{ at: 'node_modules', to: 'node_modules' }],
+        });
+        setStubConfig({
+          cwd: dir,
+          bastionExid: 'vpc-main-bastion',
+          clusterName: 'ahbodedb-prep',
+          account: '123456789012',
+          host: 'aws.ssmproxy.ahbodedb.prep',
+          port: '15432',
+        });
+        const nodeDir = dirname(
+          execSync('which node', { encoding: 'utf-8' }).trim(),
+        );
+        return runSkill({
+          args: '--env prep',
+          cwd: dir,
+          path: `${genStubBinPath({ cwd: dir })}:${nodeDir}`,
+          env: { STUB_KEYRACK_UNLOCK_EXIT: '2' },
+        });
+      });
+
+      when('[t0] the tunnel is opened', () => {
+        then('it forwards the constraint exit code (2)', () => {
+          expect(failed.exitCode).toBe(2);
+        });
+
+        then('the tree closes with a verdict at column 0', () => {
+          expect(failed.stdout).toContain('   └─ blocked at the keyrack');
+          expect(failed.stdout).toContain('🐈 belay that...');
+        });
+
+        then('the run never reaches the channel or the success tail', () => {
+          expect(failed.stdout).not.toContain('open the channel');
+          expect(failed.stdout).not.toContain('smooth sailin');
+        });
+
+        then('the stdout matches snapshot (skill dir masked)', () => {
+          expect(
+            failed.stdout.split(`${__dirname}/`).join('<SKILL_DIR>/'),
           ).toMatchSnapshot();
         });
       });
