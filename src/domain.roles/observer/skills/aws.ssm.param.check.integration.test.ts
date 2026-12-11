@@ -1,3 +1,4 @@
+import { ConstraintError } from 'helpful-errors';
 import { genTempDir, given, then, useBeforeAll, when } from 'test-fns';
 
 import { expectNoStrayLines } from '@src/domain.roles/.test/expectNoStrayLines';
@@ -6,7 +7,7 @@ import {
   PATH_WITHOUT_RHX,
 } from '@src/domain.roles/.test/runRoleSkill';
 
-import { writeFileSync } from 'node:fs';
+import { chmodSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { runObserverSkill } from './.test/runObserverSkill';
 
@@ -484,6 +485,184 @@ describe('aws.ssm.param.check (contract renders)', () => {
 
       then('the close names the outcome with the exit-2 word', () => {
         expect(scene.stdout).toContain('   └─ blocked: no mode named');
+      });
+
+      then('no line falls outside the tree vocabulary', () => {
+        expectNoStrayLines({ out: scene.stdout, artifact: ARTIFACT });
+      });
+    });
+  });
+
+  /**
+   * .what = the clamp for #252 — `--from` checks the exact name sdk-config reads
+   * .why  = sdk-config keeps the `/` past the scheme (asSdkConfigUri), so
+   *         `aws::param/a/b/c` is read at `/a/b/c`. a check of `a/b/c` reads every
+   *         present pathed param as absent, and each crew that runs it escalates a
+   *         false credential ask. the stub matches names exactly, so a fake that knows
+   *         `/a/b/c` answers ONLY to `/a/b/c`: drop the slash and [t0] goes red
+   */
+  given('[case9] a --from config has pathed and dotted aws::param refs', () => {
+    const scene = useBeforeAll(async () => {
+      const dirMixed = setupRepo({ slug: 'ssm-check-from-pathed-mixed' });
+      const dirGone = setupRepo({ slug: 'ssm-check-from-pathed-absent' });
+
+      // two pathed refs (one present, one absent) and one dotted ref (present)
+      writeFileSync(
+        join(dirMixed, 'config.json'),
+        JSON.stringify(
+          {
+            db: { pass: '$.at(aws::param/ahbode/svc-x/prep/db.pass)' },
+            openai: { key: '$.at(aws::param/ahbode/svc-x/prep/openai.key)' },
+            livedb: { uri: '$.at(aws::param/ahbode.svc-x.prep.livedb.uri)' },
+          },
+          null,
+          2,
+        ),
+      );
+      // one pathed ref, absent from ssm
+      writeFileSync(
+        join(dirGone, 'config.json'),
+        JSON.stringify(
+          { db: { pass: '$.at(aws::param/ahbode/svc-x/prep/db.pass)' } },
+          null,
+          2,
+        ),
+      );
+
+      return {
+        mixed: runCheckStubbed({
+          args: '--env prep --from config.json',
+          cwd: dirMixed,
+          env: {
+            STUB_SSM_PRESENT:
+              '/ahbode/svc-x/prep/db.pass,ahbode.svc-x.prep.livedb.uri',
+          },
+        }),
+        gone: runCheckStubbed({
+          args: '--env prep --from config.json',
+          cwd: dirGone,
+          env: { STUB_SSM_PRESENT: '' },
+        }),
+      };
+    });
+
+    when('[t0] ssm has the pathed param at its slashed name', () => {
+      then('the pathed param reads found, under the slashed name', () => {
+        expect(scene.mixed.stdout).toContain(
+          '├─ ✅ /ahbode/svc-x/prep/db.pass',
+        );
+        expect(scene.mixed.stdout).not.toContain(
+          'ahbode/svc-x/prep/db.pass (absent)',
+        );
+      });
+
+      then('the dotted param is checked as is, no slash added', () => {
+        expect(scene.mixed.stdout).toContain(
+          '└─ ✅ ahbode.svc-x.prep.livedb.uri',
+        );
+        expect(scene.mixed.stdout).not.toContain(
+          '/ahbode.svc-x.prep.livedb.uri',
+        );
+      });
+
+      then(
+        'a truly absent pathed param reads absent, under the slashed name',
+        () => {
+          expect(scene.mixed.stdout).toContain(
+            '├─ ❌ /ahbode/svc-x/prep/openai.key (absent)',
+          );
+        },
+      );
+
+      then('the tally counts two found, one absent', () => {
+        expect(scene.mixed.exitCode).toBe(0);
+        expect(scene.mixed.stdout).toContain('   └─ 2 found, 1 absent');
+      });
+
+      then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+        expect(scene.mixed.stdout).toMatchSnapshot();
+      });
+
+      then('no line falls outside the tree vocabulary', () => {
+        expectNoStrayLines({ out: scene.mixed.stdout, artifact: ARTIFACT });
+      });
+    });
+
+    when('[t1] ssm has no param at the slashed name', () => {
+      // the printed name is the name to create — it must be the slashed one
+      then('it reads absent under the slashed name, exit 0', () => {
+        expect(scene.gone.exitCode).toBe(0);
+        expect(scene.gone.stdout).toContain(
+          '└─ ❌ /ahbode/svc-x/prep/db.pass (absent)',
+        );
+        expect(scene.gone.stdout).toContain('   └─ 0 found, 1 absent');
+      });
+
+      then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+        expect(scene.gone.stdout).toMatchSnapshot();
+      });
+
+      then('no line falls outside the tree vocabulary', () => {
+        expectNoStrayLines({ out: scene.gone.stdout, artifact: ARTIFACT });
+      });
+    });
+  });
+
+  /**
+   * .what = the clamp for a `--from` file that exists but cannot be read
+   * .why  = grep answers 2+ on a read fault, and the skill must tell that apart from
+   *         grep's 1 (no refs): a malfunction (exit 1) that closes its tree with `halted:`,
+   *         never a quiet `(none)`. root reads past `chmod 000`, so the case refuses to
+   *         run as root rather than pass with no proof
+   */
+  given('[case10] a --from config exists but cannot be read', () => {
+    const scene = useBeforeAll(async () => {
+      // root ignores file modes; a run as root would prove naught
+      if (process.getuid?.() === 0)
+        throw new ConstraintError('[case10] cannot run as root', {
+          hint: 'run the suite as a non-root user; root reads past chmod 000',
+        });
+
+      const dir = setupRepo({ slug: 'ssm-check-from-unreadable' });
+      const config = join(dir, 'config.json');
+      writeFileSync(
+        config,
+        JSON.stringify({ db: { pass: '$.at(aws::param/a/b/c)' } }, null, 2),
+      );
+      chmodSync(config, 0o000);
+
+      return runCheckStubbed({
+        args: '--env prep --from config.json',
+        cwd: dir,
+        env: { STUB_SSM_PRESENT: '/a/b/c' },
+      });
+    });
+
+    when('[t0] grep cannot read the file', () => {
+      then(
+        'it is a malfunction (exit 1) that closes its tree with halted:',
+        () => {
+          expect(scene.exitCode).toBe(1);
+          expect(scene.stdout).toContain(
+            '   └─ halted: could not read the file',
+          );
+          expect(scene.stdout).toContain(
+            '   ├─ grep could not read: config.json',
+          );
+          expect(scene.stdout).not.toContain('(none)');
+        },
+      );
+
+      then('the tree closes once, with halted: alone', () => {
+        // a `params referenced` close before the read would be a second `└─` at depth 1
+        expect(scene.stdout).not.toContain('└─ params referenced');
+        expect(scene.stdout).toContain(
+          '   ├─ from: config.json\n   └─ halted: could not read the file',
+        );
+      });
+
+      then('the FULL stdout matches snapshot (visual vibecheck)', () => {
+        expect(scene.stdout).toMatchSnapshot();
       });
 
       then('no line falls outside the tree vocabulary', () => {

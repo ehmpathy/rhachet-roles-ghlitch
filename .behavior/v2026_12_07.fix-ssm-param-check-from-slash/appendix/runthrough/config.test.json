@@ -1,0 +1,5 @@
+{
+  "log": { "level": "$.at(aws::param/declastruct-demo/log-level)" },
+  "api": { "key": "$.at(aws::param/declastruct-demo/absent-key)" },
+  "flag": { "name": "$.at(aws::param/declastruct.demo.dotted-flag)" }
+}

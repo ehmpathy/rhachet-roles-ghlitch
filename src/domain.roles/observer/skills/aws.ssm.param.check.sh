@@ -224,6 +224,23 @@ check_params() {
   done
 }
 
+# derive the ssm name sdk-config reads from one `$.at(aws::param/...)` ref.
+#
+# sdk-config cuts the explicit path at the first `/` past the scheme and KEEPS that `/`
+# (sdk-config asSdkConfigUri), then sends it to ssm raw. so a name with path segments is
+# read at `/a/b/c`, and only that name finds the param; `a/b/c` reads every present param
+# as absent (#252). a dotted name, with no `/` past the scheme, is checked as is.
+as_ssm_name_from_ref() {
+  local ref="$1"
+  local ref_unschemed="${ref#\$.at(aws::param/}"
+  local name_bare="${ref_unschemed%)}"
+  if [[ "$name_bare" == */* ]]; then
+    echo "/$name_bare"
+    return
+  fi
+  echo "$name_bare"
+}
+
 # the terminal block, shared by all three modes. it closes with the COUNTS, so the tally is
 # stated rather than left for the human to make.
 close_observed() {
@@ -278,18 +295,18 @@ if [[ -n "$FROM" ]]; then
   fi
 
   echo "   ├─ from: $FROM"
-  echo "   └─ params referenced"
 
   # extract $.at(aws::param/...) references
   #
-  # grep answers 1 when it matched no line, and 2+ on a real malfunction. this file has
-  # `set -o pipefail`, so the plain pipeline this used to be let that 1 propagate and kill
-  # the run — a config with no refs made the skill die on exit 1 with NOT ONE line printed
-  # past the header, three lines before the branch that exists to report exactly that case.
-  # it had no test, so it was never seen.
+  # grep answers 1 when it matched no line, and 2+ on a real malfunction. under
+  # `set -o pipefail` a bare pipeline would let that 1 kill the run before the `(none)`
+  # branch below could report a config with no refs.
   #
   # the two exits are told apart rather than swallowed together: 1 is an ANSWER (no refs),
   # 2+ is a malfunction that still belays (rule.forbid.failhide).
+  #
+  # the `params referenced` close prints only once the read succeeds, so a fault closes
+  # the tree with `halted:` alone, never a second `└─` at the same depth.
   set +e
   raw_refs=$(grep -oE '\$\.at\(aws::param/[^)]+\)' "$FROM")
   grep_code=$?
@@ -304,7 +321,14 @@ if [[ -n "$FROM" ]]; then
     echo "   └─ hint: check the file is readable text, not a binary or a directory"
     exit 1
   fi
-  refs=$(printf '%s' "$raw_refs" | sed 's/\$\.at(aws::param\///' | sed 's/)//' | sort -u)
+  echo "   └─ params referenced"
+  # each ref becomes the exact name sdk-config reads. sorted under LC_ALL=C, a byte-order
+  # sort, so the list prints in one order on every machine whatever the caller's locale.
+  refs=$(
+    printf '%s\n' "$raw_refs" | while IFS= read -r ref; do
+      as_ssm_name_from_ref "$ref"
+    done | LC_ALL=C sort -u
+  )
 
   if [[ -z "$refs" ]]; then
     echo "      └─ (none)"

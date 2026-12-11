@@ -203,3 +203,53 @@ exports[`aws.ssm.param.check (contract renders) given: [case8] no mode is named 
    └─ hint: rhx aws.ssm.param.check help
 "
 `;
+
+exports[`aws.ssm.param.check (contract renders) given: [case9] a --from config has pathed and dotted aws::param refs when: [t0] ssm has the pathed param at its slashed name then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+🔮 aws.ssm.param.check --env prep
+   ├─ env: prep
+   ├─ from: config.json
+   └─ params referenced
+      ├─ ✅ /ahbode/svc-x/prep/db.pass
+      ├─ ❌ /ahbode/svc-x/prep/openai.key (absent)
+      └─ ✅ ahbode.svc-x.prep.livedb.uri
+
+🐈 caught it!
+
+🔮 aws.ssm.param.check --env prep
+   └─ 2 found, 1 absent
+"
+`;
+
+exports[`aws.ssm.param.check (contract renders) given: [case9] a --from config has pathed and dotted aws::param refs when: [t1] ssm has no param at the slashed name then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+🔮 aws.ssm.param.check --env prep
+   ├─ env: prep
+   ├─ from: config.json
+   └─ params referenced
+      └─ ❌ /ahbode/svc-x/prep/db.pass (absent)
+
+🐈 caught it!
+
+🔮 aws.ssm.param.check --env prep
+   └─ 0 found, 1 absent
+"
+`;
+
+exports[`aws.ssm.param.check (contract renders) given: [case10] a --from config exists but cannot be read when: [t0] grep cannot read the file then: the FULL stdout matches snapshot (visual vibecheck) 1`] = `
+"🐈 chartin course...
+
+🔮 aws.ssm.param.check --env prep
+   ├─ env: prep
+   ├─ from: config.json
+   └─ halted: could not read the file
+
+🐈 wet paws...
+
+🔮 aws.ssm.param.check
+   ├─ grep could not read: config.json
+   └─ hint: check the file is readable text, not a binary or a directory
+"
+`;
